@@ -3,6 +3,9 @@
 #include <cmath>
 #include <cstring>
 #include <map>
+#include <set>
+#include <sstream>
+#include <utility>
 
 #include "core/DrumControls.h"
 #include "core/BeepMap.h"
@@ -174,5 +177,75 @@ bool setValue01 (ChannelDef& channel, int index, float value)
 {
     const auto* p = find (channel.instrument, index);
     return p != nullptr && std::isfinite (value) && setRawValue (channel, index, p->raw (value));
+}
+
+namespace
+{
+float normalizedValue (const ChannelDef& channel, const EngineParam& p)
+{
+    const auto raw = rawValue (channel, p.index);
+    return p.normalised (raw && std::isfinite (*raw) ? *raw : p.low);
+}
+std::string displayText (InstrumentKind kind, const EngineParam& p, float raw)
+{
+    if (p.hasUnits()) return p.unitString (p.unitOf (raw));
+    switch (kind)
+    {
+        case InstrumentKind::braid: return braid::paramText (p.index, raw);
+        case InstrumentKind::pocketSuperSaw: return pocketsaw::paramText (p.index, raw);
+        case InstrumentKind::tetra: return fm::paramText (p.index, raw);
+        case InstrumentKind::helix: return wt::paramText (p.index, raw);
+        case InstrumentKind::boobass: return std::to_string ((int) std::lround (raw / 65535.0f * 100.0f)) + "%";
+        default: break;
+    }
+    if (p.stepped) return std::to_string ((int) std::lround (raw));
+    std::ostringstream out;
+    out << raw;
+    return out.str();
+}
+} // namespace
+
+std::vector<ParameterValue> parameters (const ChannelDef& channel)
+{
+    std::vector<ParameterValue> out;
+    const auto* table = tableOf (channel.instrument);
+    if (table == nullptr || table->params == nullptr) return out;
+    out.reserve (table->params->size());
+    for (const auto& p : *table->params)
+    {
+        const auto raw = rawValue (channel, p.index);
+        const auto value = raw && std::isfinite (*raw) ? *raw : p.low;
+        out.push_back ({ p.index, p.name, p.normalised (value), 0.0f, 1.0f, p.low, p.high, value,
+                         displayText (channel.instrument, p, value) });
+    }
+    return out;
+}
+
+bool applyChanges (ChannelDef& channel, const std::vector<ParameterChange>& changes)
+{
+    if (changes.empty()) return false;
+    ChannelDef next = channel;
+    std::set<int> seen;
+    // Every expectation belongs to the same starting state, before any setter
+    // can update related parameters.
+    for (const auto& change : changes)
+    {
+        if (! seen.insert (change.index).second || ! std::isfinite (change.value) || ! std::isfinite (change.expectedValue)
+            || change.value < 0.0f || change.value > 1.0f || change.expectedValue < 0.0f || change.expectedValue > 1.0f)
+            return false;
+        const auto* p = find (channel.instrument, change.index);
+        if (p == nullptr) return false;
+        const auto current = normalizedValue (channel, *p);
+        if (! std::isfinite (current) || std::abs (current - change.expectedValue) > 0.000001f)
+            return false;
+    }
+    for (const auto& change : changes)
+    {
+        if (! setValue01 (next, change.index, change.value)) return false;
+        const auto applied = value01 (next, change.index);
+        if (! applied || ! std::isfinite (*applied)) return false;
+    }
+    channel = std::move (next);
+    return true;
 }
 } // namespace lynx::modelparams

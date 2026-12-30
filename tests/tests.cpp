@@ -173,6 +173,7 @@
 #include "core/FixedBlock.h"
 #include "core/ParametricEqLinear.h"
 #include "core/Song.h"
+#include "core/ModelParams.h"
 #include "core/Slicex.h"
 #include "core/NoteEdit.h"
 #include "core/ScaleSnap.h"
@@ -18711,3 +18712,4 @@ TEST (toolbar_text_contrast_on_mid_and_extreme_backgrounds)
         for (const auto text : texts)
             CHECK (contrastRatio (readableTextOn (text, background), background) >= textContrastFloor - 1.0e-9);
 }
+#include "RemoteInstrumentParamsTests.inc" // WP-2040: built-in instrument settings in the Remote API
