@@ -277,6 +277,7 @@ std::uint32_t flThemeColour (long long value);
 double relativeLuminance (std::uint32_t argb);              // WCAG 2 (0..1)
 double contrastRatio (std::uint32_t a, std::uint32_t b);    // WCAG 2 (1..21)
 std::uint32_t readableTextOn (std::uint32_t background);    // white or near-black, whichever reads better
+std::uint32_t readableTextOn (std::uint32_t colour, std::uint32_t background); // keep readable text, else a contrasting endpoint
 std::uint32_t mix (std::uint32_t a, std::uint32_t b, double amount); // a → b by amount (0..1), opaque
 std::string toHex (std::uint32_t argb);                     // "#RRGGBB"
 bool parseHex (const std::string& text, std::uint32_t& argb); // "#RGB", "RRGGBB", "#RRGGBB", "0xRRGGBB" (opaque)

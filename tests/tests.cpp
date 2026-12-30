@@ -18672,3 +18672,42 @@ TEST (fl_low_lifter_matches_fl_engine)
 #include "DamagedStates192dTests.inc" // round 192d: damaged plug-in states read without an overflow, as numbers or not at all
 #include "Issues192eTests.inc" // round 192e (issues #556, #551, #554, #552, #553, #547): reported issues for 0.1.36
 #include "VocalAlign192fTests.inc" // round 192f (issue #550, step A): a tight double is left alone, a loose one lines up, the render and the markers
+
+TEST (toolbar_text_keeps_readable_colour)
+{
+    using namespace lynx::themes;
+    constexpr std::uint32_t text = 0xffeceef2, background = 0xff181a2c;
+    CHECK (contrastRatio (text, background) >= textContrastFloor);
+    CHECK (readableTextOn (text, background) == text);
+}
+
+TEST (toolbar_text_dark_on_dark_becomes_light)
+{
+    using namespace lynx::themes;
+    constexpr std::uint32_t text = 0xff181a2c, background = 0xff181a2c;
+    const auto result = readableTextOn (text, background);
+    CHECK (result != text);
+    CHECK (relativeLuminance (result) > relativeLuminance (text));
+    CHECK (contrastRatio (result, background) >= textContrastFloor);
+}
+
+TEST (toolbar_text_light_on_light_becomes_dark)
+{
+    using namespace lynx::themes;
+    constexpr std::uint32_t text = 0xfff6fafb, background = 0xfff6fafb;
+    const auto result = readableTextOn (text, background);
+    CHECK (result != text);
+    CHECK (relativeLuminance (result) < relativeLuminance (text));
+    CHECK (contrastRatio (result, background) >= textContrastFloor);
+}
+
+TEST (toolbar_text_contrast_on_mid_and_extreme_backgrounds)
+{
+    using namespace lynx::themes;
+    const std::uint32_t backgrounds[] = { 0xff000000u, 0xffffffffu, 0xff181a2cu, 0xfff6fafbu,
+                                          0xffcf1360u, 0xff808080u, 0xff777777u, 0xff888888u };
+    const std::uint32_t texts[] = { 0xff181a2cu, 0xfff6fafbu, 0xff808080u, 0xff00ff00u };
+    for (const auto background : backgrounds)
+        for (const auto text : texts)
+            CHECK (contrastRatio (readableTextOn (text, background), background) >= textContrastFloor - 1.0e-9);
+}

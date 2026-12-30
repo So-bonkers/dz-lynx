@@ -937,10 +937,10 @@ void MasterKnob::paint (juce::Graphics& g)
         const auto side = juce::jmin (area.getHeight(), area.getWidth());
         drawKnob (g, area.withSizeKeepingCentre (side, side), value01, kind == Kind::pitch,
                   available() ? colour::knobArc : colour::textDisabled, hover && available());
-        g.setColour (colour::textSecondary); // (round 190oj: the caption was 3.98:1)
+        g.setColour (colour::areas::toolbarTextSecondary()); // (round 190oj: the caption was 3.98:1)
         g.setFont (font (type::caption - 1.0f, true));
         g.drawText (kind == Kind::volume ? tr ("MASTER") : tr ("PITCH"), text.withHeight (10.0f).translated (0.0f, 1.0f), juce::Justification::centred, true);
-        g.setColour (drag.isActive() ? colour::textPrimary : colour::textSecondary);
+        g.setColour (drag.isActive() ? colour::areas::toolbarText() : colour::areas::toolbarTextSecondary());
         g.setFont (font (type::caption));
         g.drawText (available() ? s.text (v) : tr ("no mixer"), text.withTrimmedTop (11.0f), juce::Justification::centred, true);
         return;
@@ -950,10 +950,10 @@ void MasterKnob::paint (juce::Graphics& g)
 
     area.removeFromLeft (5.0f);
     auto caption = area.removeFromTop (area.getHeight() / 2.0f);
-    g.setColour (colour::textSecondary); // (round 190oj: the caption was 3.98:1)
+    g.setColour (colour::areas::toolbarTextSecondary()); // (round 190oj: the caption was 3.98:1)
     g.setFont (font (type::caption - 1.0f, true));
     g.drawText (kind == Kind::volume ? tr ("MASTER") : tr ("PITCH"), caption.withTrimmedTop (1.0f), juce::Justification::bottomLeft, true);
-    g.setColour (drag.isActive() ? colour::textPrimary : colour::textSecondary);
+    g.setColour (drag.isActive() ? colour::areas::toolbarText() : colour::areas::toolbarTextSecondary());
     g.setFont (font (type::caption));
     g.drawText (available() ? s.text (v) : tr ("no mixer"), area, juce::Justification::topLeft, true);
 }
@@ -1490,10 +1490,10 @@ void PerformanceMeter::paint (juce::Graphics& g)
 
     // CPU: caption, bar, percent
     g.setFont (caption);
-    g.setColour (colour::textSecondary); // (round 190oj: the caption was 3.98:1)
+    g.setColour (colour::areas::toolbarTextSecondary()); // (round 190oj: the caption was 3.98:1)
     g.drawText (tr ("CPU"), row1.removeFromLeft (30), juce::Justification::centredLeft, false);
     g.setFont (number);
-    g.setColour (colour::textSecondary);
+    g.setColour (colour::areas::toolbarTextSecondary());
     g.drawText (juce::String (juce::roundToInt (cpuSmoothed * 100.0)) + "%", row1.removeFromRight (34), juce::Justification::centredRight, false);
     if (underruns > 0) // FL's underrun counter, next to the percentage
     {
@@ -1545,14 +1545,14 @@ void PerformanceMeter::paint (juce::Graphics& g)
     // memory and polyphony
     auto left = row2.removeFromLeft (row2.getWidth() * 58 / 100);
     g.setFont (caption);
-    g.setColour (colour::textSecondary); // (round 190oj: the caption was 3.98:1)
+    g.setColour (colour::areas::toolbarTextSecondary()); // (round 190oj: the caption was 3.98:1)
     g.drawText (tr ("RAM"), left.removeFromLeft (30), juce::Justification::centredLeft, false);
     g.setFont (number);
-    g.setColour (colour::textSecondary);
+    g.setColour (colour::areas::toolbarTextSecondary());
     g.drawText (memory > 0 ? juce::String (juce::roundToInt ((double) memory / (1024.0 * 1024.0))) + " MB" : juce::String ("-"), left,
                 juce::Justification::centredLeft, false);
     g.setFont (caption);
-    g.setColour (colour::textDisabled);
+    g.setColour (colour::areas::hasOwn (colour::areas::topBar) ? colour::areas::toolbarTextSecondary() : colour::textDisabled);
     if (secondView == framesPerSecond) // round 190ld: FL's "View FPS" (FL 2026: "143" and a 14 x 11 grey "FPS" badge after it)
     {
         const auto badge = row2.removeFromRight (16).withSizeKeepingCentre (16, 11).toFloat();
@@ -1563,13 +1563,13 @@ void PerformanceMeter::paint (juce::Graphics& g)
         g.drawText ("FPS", badge, juce::Justification::centred, false);
         row2.removeFromRight (3);
         g.setFont (number);
-        g.setColour (fps > 0 ? colour::textPrimary : colour::textSecondary);
+        g.setColour (fps > 0 ? colour::areas::toolbarText() : colour::areas::toolbarTextSecondary());
         g.drawText (juce::String (fps), row2, juce::Justification::centredRight, false);
         return;
     }
     g.drawText (tr ("POLY"), row2.removeFromLeft (32), juce::Justification::centredLeft, false);
     g.setFont (number);
-    g.setColour (voices > 0 ? colour::textPrimary : colour::textSecondary);
+    g.setColour (voices > 0 ? colour::areas::toolbarText() : colour::areas::toolbarTextSecondary());
     g.drawText (juce::String (voices), row2, juce::Justification::centredRight, false);
 }
 
@@ -4139,7 +4139,9 @@ void SaveStatus::paint (juce::Graphics& g)
     // Save button's): the words say it, in the warning colour while there are unsaved changes
     const auto content = pill.reduced (10.0f, 0.0f);
     g.setFont (font (type::small));
-    g.setColour (state == SaveState::fresh ? colour::textSecondary : state == SaveState::unsaved ? colour::warning : colour::textPrimary);
+    const auto freshText = isMouseOver() ? colour::textSecondary : colour::areas::toolbarTextSecondary();
+    const auto savedText = isMouseOver() ? colour::textPrimary : colour::areas::toolbarText();
+    g.setColour (state == SaveState::fresh ? freshText : state == SaveState::unsaved ? colour::warning : savedText);
     g.drawFittedText (text, content.toNearestInt(), juce::Justification::centredLeft, 1, 1.0f);
 }
 
@@ -4725,7 +4727,7 @@ void PinnedBar::paint (juce::Graphics& g)
             g.setColour (colour::borderStrong);
             g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (2.5f, 1.5f), radius::md, 1.0f);
         }
-        g.setColour (colour::textSecondary);
+        g.setColour (framed ? colour::textSecondary : colour::areas::toolbarTextSecondary());
         g.setFont (font (type::caption - 1.0f, true));
         g.drawText (tr ("PINNED"), juce::Rectangle<int> (10, 0, captionLead() - 12, getHeight()), juce::Justification::centredLeft, true);
     }
@@ -4760,7 +4762,7 @@ void PinnedBar::paint (juce::Graphics& g)
     g.setFont (chipFont());
     if (names.isEmpty()) // (the panel shown with nothing pinned yet: how to pin; #458: an empty page says so)
     {
-        g.setColour (colour::textSecondary);
+        g.setColour (framed ? colour::textSecondary : colour::areas::toolbarTextSecondary());
         auto area = getLocalBounds().reduced (4, 2).withTrimmedLeft (rows == 1 && caption ? captionLead() : 0);
         if (! pageArea.isEmpty())
             area.setRight (pageArea.getX() - 4);

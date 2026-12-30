@@ -2159,7 +2159,7 @@ void MainComponent::paint (juce::Graphics& g)
         const auto people = live != nullptr ? liveui::paintPresence (g, titleArea, *live) : 0;
         const auto name = projectName.isNotEmpty() ? projectName : tr ("Untitled");
         g.setFont (font (type::small, true));
-        g.setColour (colour::textSecondary);
+        g.setColour (colour::areas::toolbarTextSecondary());
         if (const auto rest = titleArea.withTrimmedLeft (people > 0 ? people + 10 : 0); rest.getWidth() >= 50)
             g.drawFittedText ((engine.isModified() ? juce::String ("* ") : juce::String()) + name
                                   + (engine.pluginsOff() ? " " + tr ("(third-party plugins off)") : juce::String()), // round 190ap
@@ -2168,7 +2168,7 @@ void MainComponent::paint (juce::Graphics& g)
 
     // captions that name the snap and pattern selectors, after their icons (the magnet is a button)
     g.setFont (font (type::caption - 1.0f, true));
-    g.setColour (colour::textSecondary); // (round 190oj: textDisabled was 3.98:1 on the toolbar)
+    g.setColour (colour::areas::toolbarTextSecondary()); // (round 190oj: textDisabled was 3.98:1 on the toolbar)
     if (! snapLabelArea.isEmpty())
         if (snapLabelArea.getWidth() > rowHeight + 20) // (the narrowest toolbar keeps only the magnet)
             g.drawText (tr ("SNAP"), snapLabelArea.withTrimmedLeft (rowHeight + 4), juce::Justification::centredLeft, true); // (+3: it touched the magnet)
@@ -2176,7 +2176,7 @@ void MainComponent::paint (juce::Graphics& g)
     {
         const auto iconBox = patternLabelArea.withWidth (rowHeight).toFloat();
         icons::draw (g, Icon::pattern, iconBox.withSizeKeepingCentre (14.0f, 14.0f), colour::textDisabled);
-        g.setColour (colour::textSecondary);
+        g.setColour (colour::areas::toolbarTextSecondary());
         if (patternLabelArea.getWidth() > rowHeight + 20)
             g.drawText (tr ("PATTERN"), patternLabelArea.withTrimmedLeft (rowHeight + 1), juce::Justification::centredLeft, true);
     }
@@ -2991,6 +2991,11 @@ void MainComponent::resized()
 
 void MainComponent::layoutUnderToolbar()
 {
+    const auto toolbarBand = juce::Rectangle<int> (0, 0, getWidth(), toolbarHeight);
+    for (auto* child : getChildren())
+        if (auto* button = dynamic_cast<IconButton*> (child))
+            button->setTopBar (child->getBounds().intersects (toolbarBand));
+
     // the toolbar's edit mode: its overlay over the toolbar, and its tray between the toolbar and the windows
     const auto tray = toolbarEditor != nullptr ? toolbar::EditOverlay::trayHeight : 0;
     if (toolbarEditor != nullptr)
@@ -15310,7 +15315,8 @@ void MainComponent::refreshButtonBackdrops()
     const auto mix = [] (std::uint64_t a, std::uint64_t v) { return (a ^ v) * 0x100000001b3ull; };
     auto key = mix (mix (mix (0x2545f4914f6cdd1dull, (std::uint64_t) toolbarLook), (std::uint64_t) toolbarHeight), (std::uint64_t) getWidth());
     for (auto c : { colour::bg1, colour::bg2, colour::bg3, colour::bg4, colour::border, colour::borderStrong,
-                    colour::areas::toolbarTop(), colour::areas::toolbarFoot(), colour::areas::toolbar() })
+                    colour::areas::toolbarTop(), colour::areas::toolbarFoot(), colour::areas::toolbar(),
+                    colour::areas::toolbarText(), colour::areas::toolbarTextSecondary() })
         key = mix (key, c.getARGB());
     key = mix (mix (mix (key, colour::areas::tones ? 7u : 11u), toolbarLayout.separators ? 13u : 17u), toolbarLayout.grouped ? 19u : 23u);
     if (key == buttonBackdropKey)

@@ -72,6 +72,19 @@ std::uint32_t readableTextOn (std::uint32_t background)
     return contrastRatio (white, background) * 1.7 >= contrastRatio (dark, background) ? white : dark;
 }
 
+std::uint32_t readableTextOn (std::uint32_t colour, std::uint32_t background)
+{
+    if (contrastRatio (colour, background) >= textContrastFloor)
+        return colour;
+
+    constexpr std::uint32_t white = 0xffffffff, dark = 0xff111214;
+    const auto near = contrastRatio (white, background) >= contrastRatio (dark, background) ? white : dark;
+    if (contrastRatio (near, background) >= textContrastFloor)
+        return near;
+    // Around mid-grey neither near endpoint reaches 4.5:1. The pure endpoints do, and keep the same contrast rule.
+    return contrastRatio (0xffffffffu, background) >= contrastRatio (0xff000000u, background) ? 0xffffffffu : 0xff000000u;
+}
+
 // round 190zg-c: the note-only step's colour: the palette's own when it stays mergedBelow apart from the lit and the two
 // empty steps under every simulated vision (core/ColourVision.h); else the accent mixed towards white or black, the mix
 // that keeps the smallest of those differences largest

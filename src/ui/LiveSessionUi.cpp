@@ -369,7 +369,7 @@ int paintPresence (juce::Graphics& g, juce::Rectangle<int> area, const LiveSessi
             g.fillEllipse (dot);
             if (p.me || p.recording)
             {
-                g.setColour (p.recording ? colour::accent : colour::textPrimary);
+                g.setColour (p.recording ? colour::accent : colour::areas::toolbarText());
                 g.drawEllipse (dot.expanded (1.5f), 1.5f);
             }
             g.setColour (juce::Colours::white);
@@ -389,10 +389,10 @@ int paintPresence (juce::Graphics& g, juce::Rectangle<int> area, const LiveSessi
             g.drawEllipse (dot, 1.5f); // (their connection dropped: they may come back)
         if (p.host)
         {
-            g.setColour (colour::textPrimary.withAlpha (0.8f));
+            g.setColour (colour::areas::toolbarText().withAlpha (0.8f));
             g.drawEllipse (dot.expanded (1.5f), 1.0f);
         }
-        g.setColour (p.me ? colour::textPrimary : here ? colour::textSecondary : colour::textDisabled);
+        g.setColour (p.me ? colour::areas::toolbarText() : here ? colour::areas::toolbarTextSecondary() : colour::textDisabled);
         g.drawText (name, cell.removeFromLeft (cell.getWidth() - (p.recording ? 34 : 8)), juce::Justification::centredLeft, false);
         if (p.recording)
         {

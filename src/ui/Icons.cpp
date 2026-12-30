@@ -1173,6 +1173,7 @@ bool IconButton::actsAsSwitch() const
     return toggleLook >= 0 ? toggleLook == 1 : (isToggleable() || getRadioGroupId() != 0 || onColoursSet);
 }
 void IconButton::setFlat (bool b) { flat = b; repaint(); }
+void IconButton::setTopBar (bool b) { if (topBar != b) { topBar = b; repaint(); } }
 void IconButton::setIconColour (juce::Colour c) { iconLive = theme::LiveColour::of (c); repaint(); }
 
 void IconButton::setCorners (bool left, bool right)
@@ -1508,11 +1509,13 @@ void IconButton::paintFlTile (juce::Graphics& g, bool highlighted, bool down)
         }
     }
 
-    // the glyph
+    // the glyph: Soft's transparent tile is on the band; the other tile states have their own fill
+    const auto bandText = topBar && colour::areas::hasOwn (colour::areas::topBar) && fill.isTransparent();
     auto fg = on ? iconOnColour
-                 : (! iconColour.isTransparent() ? iconColour : colour::textSecondary.brighter (0.25f));
+                 : (! iconColour.isTransparent() ? iconColour : bandText ? colour::areas::toolbarTextSecondary()
+                                                                         : colour::textSecondary.brighter (0.25f));
     if (! on && h > 0.0f)
-        fg = fg.interpolatedWith (hoverShowsOn ? colour::accentHover : colour::textPrimary, h);
+        fg = fg.interpolatedWith (hoverShowsOn ? colour::accentHover : bandText ? colour::areas::toolbarText() : colour::textPrimary, h);
     if (! enabled)
         fg = fg.withMultipliedAlpha (0.35f);
     const auto area = getLocalBounds().toFloat();
@@ -1728,11 +1731,17 @@ void IconButton::paintButtonBody (juce::Graphics& g, bool highlighted, bool down
         state.edge = iconOnColour.withAlpha (0.7f * h);
     }
 
-    // the icon / text: as at rest before (a light grey), towards white under the mouse, towards the "on" colour on a switch
-    const auto idleFg = ! iconColour.isTransparent() ? iconColour : colour::textSecondary.brighter (0.25f);
+    // Transparent flat buttons sit directly on the top bar; filled states keep their own well's state colours.
+    const auto bandText = topBar && colour::areas::hasOwn (colour::areas::topBar) && state.fill.isTransparent();
+    const auto idleFg = ! iconColour.isTransparent() ? iconColour
+                      : bandText ? colour::areas::toolbarTextSecondary()
+                      : colour::textSecondary.brighter (0.25f);
     const auto hoverFg = isSwitch && flat ? (ownOn ? iconOnColour : colour::accentHover)
-                                          : (! iconColour.isTransparent() ? iconColour.brighter (0.2f) : colour::textPrimary);
-    state.content = ! enabled ? colour::textDisabled : on ? iconOnColour : idleFg.interpolatedWith (down ? colour::textPrimary : hoverFg, down ? 1.0f : h);
+                                          : (! iconColour.isTransparent() ? iconColour.brighter (0.2f)
+                                          : bandText ? colour::areas::toolbarText() : colour::textPrimary);
+    const auto primaryFg = bandText ? colour::areas::toolbarText() : colour::textPrimary;
+    state.content = ! enabled ? colour::textDisabled : on ? iconOnColour
+                  : idleFg.interpolatedWith (down ? primaryFg : hoverFg, down ? 1.0f : h);
 
     if (! state.fill.isTransparent() || ! state.edge.isTransparent())
     {

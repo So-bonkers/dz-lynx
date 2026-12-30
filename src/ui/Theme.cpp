@@ -2800,8 +2800,14 @@ void LookAndFeel::drawMenuBarItem (juce::Graphics& g, int width, int height, int
         fillRounded (g, juce::Rectangle<float> (0.0f, 2.0f, (float) width, (float) height - 4.0f).reduced (1.0f, 0.0f), radius::sm,
                      isMenuOpen ? bg4 : bg3);
 
-    // (round 190jo FM-4: the Pattern toolbar's menu titles in textPrimary at rest, as FL's bright caps)
-    g.setColour (active || (bool) bar.getProperties().getWithDefault ("lynxFlMenuBar", false) ? textPrimary : textSecondary.brighter (0.2f));
+    // Active items have their own bg3/bg4 well; the other titles sit directly on the top bar. Keep the old brightened
+    // secondary ink when there is no own top-bar colour, so existing themes are unchanged.
+    const auto flMenu = (bool) bar.getProperties().getWithDefault ("lynxFlMenuBar", false);
+    const auto titleColour = active ? textPrimary
+                                    : flMenu ? colour::areas::toolbarText()
+                                    : colour::areas::hasOwn (colour::areas::topBar) ? colour::areas::toolbarTextSecondary()
+                                                                                     : textSecondary.brighter (0.2f);
+    g.setColour (titleColour);
     g.setFont (getMenuBarFont (bar, itemIndex, itemText));
     // (round 190mh, perf: the laid-out title from the text cache, the same glyphs at the item's origin; round 190jo's larger
     // Pattern-toolbar titles were shaped again on every paint)

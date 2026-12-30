@@ -464,7 +464,9 @@ std::uint64_t MainComponent::toolbarBackdropStamp (juce::Rectangle<int> b) const
         return 0;
     const auto near = b.expanded (2); // (an anti-aliased edge reaches past its shape)
     auto h = mix (mix (0x13198a2e03707344ull, (std::uint64_t) getWidth()), (std::uint64_t) toolbarHeight);
-    for (auto c : { colour::bg1, colour::bg2, colour::bg3, colour::bg4, colour::border, colour::borderStrong, colour::textSecondary, colour::textDisabled })
+    for (auto c : { colour::bg1, colour::bg2, colour::bg3, colour::bg4, colour::border, colour::borderStrong,
+                    colour::textSecondary, colour::textDisabled, colour::areas::toolbarTop(), colour::areas::toolbarFoot(),
+                    colour::areas::toolbar(), colour::areas::toolbarText(), colour::areas::toolbarTextSecondary() })
         h = mix (h, c.getARGB());
     const auto rect = [&] (juce::Rectangle<int> r) {
         h = r.intersects (near) ? mix (mix (mix (mix (h, (std::uint64_t) (std::uint32_t) r.getX()), (std::uint64_t) (std::uint32_t) r.getY()),
@@ -998,7 +1000,7 @@ void MainComponent::paintLookToolbar (juce::Graphics& g)
             simpleNameFitted = fitMiddle (name, nameFont, (float) simpleNameFitWidth);
         }
         g.setFont (nameFont);
-        g.setColour (colour::textPrimary);
+        g.setColour (colour::areas::toolbarText());
         g.drawText (simpleNameFitted, simpleNameArea, juce::Justification::centred, false);
     }
 
@@ -1007,7 +1009,7 @@ void MainComponent::paintLookToolbar (juce::Graphics& g)
         const auto people = live != nullptr ? liveui::paintPresence (g, titleArea, *live) : 0;
         const auto name = projectName.isNotEmpty() ? projectName : tr ("Untitled");
         g.setFont (font (type::small, true));
-        g.setColour (toolbarLook == Look::live ? juce::Colour (0xffb5b5b5) : colour::textSecondary);
+        g.setColour (toolbarLook == Look::live ? juce::Colour (0xffb5b5b5) : colour::areas::toolbarTextSecondary());
         if (const auto rest = titleArea.withTrimmedLeft (people > 0 ? people + 10 : 0); rest.getWidth() >= 50)
             g.drawFittedText ((engine.isModified() ? juce::String ("* ") : juce::String()) + name
                                   + (engine.pluginsOff() ? " " + tr ("(third-party plugins off)") : juce::String()),

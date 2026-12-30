@@ -125,6 +125,7 @@ public:
     void setIconColourWhenOn (juce::Colour colour);      // icon/text colour when on (default: white)
     void setIconColour (juce::Colour colour);            // icon colour at rest (default: the theme's secondary text)
     void setFlat (bool shouldBeFlat);                    // no background at rest (toolbar style)
+    void setTopBar (bool shouldUseToolbarText);          // foreground on the main window's top bar, not another flat button
     void setCorners (bool roundLeft, bool roundRight);   // for segmented groups
     // Whether the button is a switch (its hover previews the "on" look) or acts once. By default a switch is a button that
     // toggles on click, sits in a radio group or was given its own "on" colours.
@@ -221,7 +222,7 @@ private:
     float hover = 0.0f; // 0 = at rest, 1 = under the mouse (animated)
     Icon icon;
     juce::String text;
-    bool primary = false, flat = false, roundLeft = true, roundRight = true;
+    bool primary = false, flat = false, roundLeft = true, roundRight = true, topBar = false;
     float iconFraction = 0.66f, iconMax = 20.0f;
     // issue #454 (round 190wm): kept as colour roles when they are the accent family's, resolved at paint (a live accent change)
     theme::LiveColour onLive, iconOnLive, iconLive;

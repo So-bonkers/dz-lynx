@@ -243,6 +243,18 @@ inline juce::Colour browser()
     return hasOwn (browserArea) ? ownColour (browserArea) : tones ? bg2.interpolatedWith (info, 0.035f).darker (0.12f) : bg2;
 }
 inline juce::Colour toolbar() { return hasOwn (topBar) ? ownColour (topBar) : bg3; } // (the band's middle)
+inline juce::Colour toolbarText()
+{
+    if (! hasOwn (topBar))
+        return textPrimary;
+    return juce::Colour (themes::readableTextOn (textPrimary.getARGB(), toolbar().getARGB()));
+}
+inline juce::Colour toolbarTextSecondary()
+{
+    if (! hasOwn (topBar))
+        return textSecondary;
+    return juce::Colour (themes::readableTextOn (textSecondary.getARGB(), toolbar().getARGB()));
+}
 inline juce::Colour toolbarTop() { return tones ? toolbar().brighter (0.06f) : toolbar(); }
 inline juce::Colour toolbarFoot() { return tones ? toolbar().darker (0.18f) : toolbar(); }
 inline juce::Colour mixer() { return hasOwn (mixerArea) ? ownColour (mixerArea) : tones ? bg1.darker (0.22f) : bg1; }
