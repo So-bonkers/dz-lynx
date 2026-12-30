@@ -3,10 +3,12 @@
 #include "AudioEngine.h"
 #include "core/Effects.h"
 #include "core/MixerOps.h"
+#include "core/ModelParams.h"
 #include "core/PluginLayout.h"
 #include "core/StateParams.h"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <set>
 #include <stdexcept>
 
@@ -60,6 +62,14 @@ int index (const juce::var& value, const char* key, int count)
     if (std::floor (n) != n) invalid (juce::String (key) + " must be an integer");
     return (int) n;
 }
+int modelIndex (const juce::var& value, const char* key, InstrumentKind kind)
+{
+    const auto n = number (value, key, 0, std::numeric_limits<int>::max());
+    if (std::floor (n) != n) invalid (juce::String (key) + " must be an integer");
+    const auto result = (int) n;
+    if (modelparams::find (kind, result) == nullptr) invalid (juce::String (key) + " is out of range");
+    return result;
+}
 int paging (const juce::var& args, const char* key, int fallback, int lo, int hi)
 {
     if (! args.hasProperty (key)) return fallback;
@@ -87,8 +97,9 @@ Target target (const Song& song, const juce::var& value)
         fields (value, { "kind", "channelIndex" });
         t.instrument = true;
         t.channel = index (value, "channelIndex", (int) song.channels.size());
-        if (song.channels[(std::size_t) t.channel].instrument != InstrumentKind::plugin)
-            invalid ("This instrument is native; this endpoint controls hosted instruments and mixer effects");
+        const auto& channel = song.channels[(std::size_t) t.channel];
+        if (channel.instrument != InstrumentKind::plugin && modelparams::tableOf (channel.instrument) == nullptr)
+            invalid ("This instrument has no settings in this API yet");
     }
     else if (value["kind"].toString() == "effect")
     {
@@ -111,7 +122,8 @@ PluginRef& pluginRef (Song& song, const Target& t)
 }
 bool hosted (const Song& song, const Target& t)
 {
-    return t.instrument || song.mixer[(std::size_t) t.mixer].effects[(std::size_t) t.effect].kind == EffectKind::plugin;
+    if (t.instrument) return song.channels[(std::size_t) t.channel].instrument == InstrumentKind::plugin;
+    return song.mixer[(std::size_t) t.mixer].effects[(std::size_t) t.effect].kind == EffectKind::plugin;
 }
 struct Hosted
 {
@@ -228,6 +240,15 @@ juce::var nativeParameter (const EffectSlot& slot, int i, double bpm)
     result.getDynamicObject()->setProperty ("displayValue", display);
     return result;
 }
+juce::var instrumentParameter (const modelparams::ParameterValue& p)
+{
+    auto result = object ({ { "index", p.index }, { "parameterId", "native:" + juce::String (p.index) },
+                           { "name", text (p.name) }, { "value", p.value }, { "minimum", p.minimum },
+                           { "maximum", p.maximum }, { "readOnly", false }, { "label", "" },
+                           { "nativeMinimum", p.nativeMinimum }, { "nativeMaximum", p.nativeMaximum },
+                           { "nativeValue", p.nativeValue }, { "displayValue", text (p.displayValue) } });
+    return result;
+}
 juce::var describe (AudioEngine& engine, const Target& t, bool withParameters, int offset, int limit)
 {
     const auto& song = engine.getSong();
@@ -254,6 +275,21 @@ juce::var describe (AudioEngine& engine, const Target& t, bool withParameters, i
         {
             if (withParameters) throw;
             result.getDynamicObject()->setProperty ("available", false);
+        }
+    }
+    else if (t.instrument)
+    {
+        const auto& channel = song.channels[(std::size_t) t.channel];
+        const auto* table = modelparams::tableOf (channel.instrument);
+        result.getDynamicObject()->setProperty ("name", text (channel.name));
+        result.getDynamicObject()->setProperty ("pluginId", "native-instrument:" + juce::String ((int) channel.instrument));
+        result.getDynamicObject()->setProperty ("type", "native");
+        result.getDynamicObject()->setProperty ("available", true);
+        count = table != nullptr && table->params != nullptr ? (int) table->params->size() : 0;
+        if (withParameters)
+        {
+            const auto listed = modelparams::parameters (channel);
+            for (int i = offset; i < count && i < offset + limit; ++i) parameters.add (instrumentParameter (listed[(std::size_t) i]));
         }
     }
     else
@@ -284,12 +320,15 @@ juce::var inspect (AudioEngine& engine, const juce::var& args)
     juce::Array<juce::var> devices;
     const auto& song = engine.getSong();
     for (int c = 0; c < (int) song.channels.size(); ++c)
-        if (song.channels[(std::size_t) c].instrument == InstrumentKind::plugin)
+    {
+        const auto& channel = song.channels[(std::size_t) c];
+        if (channel.instrument == InstrumentKind::plugin || modelparams::tableOf (channel.instrument) != nullptr)
             devices.add (describe (engine, { true, c, -1, -1 }, false, 0, 0));
+    }
     for (int m = 0; m < (int) song.mixer.size(); ++m)
         for (int e = 0; e < (int) song.mixer[(std::size_t) m].effects.size(); ++e)
             devices.add (describe (engine, { false, -1, m, e }, false, 0, 0));
-    return object ({ { "devices", devices }, { "scope", "top-level hosted instruments and hosted/native mixer effects" } });
+    return object ({ { "devices", devices }, { "scope", "top-level hosted and model-backed native instruments and hosted/native mixer effects" } });
 }
 juce::var catalog (AudioEngine& engine, const juce::var& args)
 {
@@ -331,23 +370,54 @@ juce::var setParameters (AudioEngine& engine, const juce::var& args, const std::
     std::set<int> seen;
     std::vector<Change> changes;
     const auto isHosted = hosted (engine.getSong(), t);
+    const auto nativeInstrument = t.instrument && ! isHosted;
     auto live = isHosted ? std::optional<Hosted> (running (engine, t)) : std::nullopt;
     const auto& song = engine.getSong();
+    const auto* channel = t.instrument ? &song.channels[(std::size_t) t.channel] : nullptr;
     const auto* slot = ! t.instrument ? &song.mixer[(std::size_t) t.mixer].effects[(std::size_t) t.effect] : nullptr;
-    const auto count = isHosted ? live->instance().getParameters().size() : plugui::paramCount (slot->kind);
+    const auto instrumentParameters = nativeInstrument ? modelparams::parameters (*channel) : std::vector<modelparams::ParameterValue>();
+    const auto count = isHosted ? live->instance().getParameters().size() : nativeInstrument ? (int) instrumentParameters.size()
+                                                                                           : plugui::paramCount (slot->kind);
+    const auto currentValue = [&] (int parameter) -> float {
+        if (isHosted) return live->instance().getParameters()[parameter]->getValue();
+        if (nativeInstrument)
+        {
+            const auto it = std::find_if (instrumentParameters.begin(), instrumentParameters.end(), [&] (const auto& p) {
+                return p.index == parameter;
+            });
+            return it != instrumentParameters.end() ? it->value : std::numeric_limits<float>::quiet_NaN();
+        }
+        return nativeValue (*slot, parameter);
+    };
     for (const auto& entry : *list)
     {
         fields (entry, { "index", "value", "expectedValue" });
-        Change change { index (entry, "index", count), (float) number (entry, "value", 0, 1), (float) number (entry, "expectedValue", 0, 1) };
+        const auto parameterIndex = nativeInstrument ? modelIndex (entry, "index", channel->instrument)
+                                                      : index (entry, "index", count);
+        Change change { parameterIndex, (float) number (entry, "value", 0, 1), (float) number (entry, "expectedValue", 0, 1) };
         if (! seen.insert (change.index).second) invalid ("A parameter index may occur only once");
-        const auto value = isHosted ? live->instance().getParameters()[change.index]->getValue() : nativeValue (*slot, change.index);
+        const auto value = currentValue (change.index);
         if (isHosted && readOnly (*live->instance().getParameters()[change.index])) invalid ("A read-only meter parameter cannot be changed");
         if (! std::isfinite (value) || std::abs (value - change.expected) > 0.000001f)
             invalid ("A parameter changed since it was read; inspect the plugin again");
         changes.push_back (change);
     }
     checkCancelled (cancelled);
-    if (isHosted)
+    if (nativeInstrument)
+    {
+        std::vector<modelparams::ParameterChange> requested;
+        requested.reserve (changes.size());
+        for (const auto& change : changes) requested.push_back ({ change.index, change.value, change.expected });
+        auto replacement = *channel;
+        if (! modelparams::applyChanges (replacement, requested))
+            invalid ("The instrument rejected the parameter changes; no changes made");
+        checkCommit (engine, args, cancelled);
+        engine.editSongRemoteTransaction ([t, requested = std::move (requested)] (Song& edited) {
+            if (! modelparams::applyChanges (edited.channels[(std::size_t) t.channel], requested))
+                invalid ("The instrument rejected the parameter changes; no changes made");
+        }, cancelled);
+    }
+    else if (isHosted)
     {
         auto ref = pluginRef (song, t);
         const auto before = live->capture();

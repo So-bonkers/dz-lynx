@@ -38,6 +38,29 @@ bool setRawValue (ChannelDef& channel, int index, float raw);
 std::optional<float> value01 (const ChannelDef& channel, int index);
 bool setValue01 (ChannelDef& channel, int index, float value);
 
+struct ParameterValue
+{
+    int index = 0;
+    std::string name;
+    float value = 0.0f; // normalized over the engine's range
+    float minimum = 0.0f, maximum = 1.0f;
+    float nativeMinimum = 0.0f, nativeMaximum = 0.0f, nativeValue = 0.0f;
+    std::string displayValue;
+};
+struct ParameterChange
+{
+    int index = 0;
+    float value = 0.0f, expectedValue = 0.0f;
+};
+
+// The table-backed parameters of a channel, in table order. A raw value the
+// state cannot read is shown at the parameter's low end, as the channel editor does.
+std::vector<ParameterValue> parameters (const ChannelDef& channel);
+// Apply a batch to a copy and commit it only when every change is accepted.
+// Indices are the engines' own (possibly sparse) indices; values and expected
+// values are normalized over each parameter's range.
+bool applyChanges (ChannelDef& channel, const std::vector<ParameterChange>& changes);
+
 // Tables of the engines whose parameters are floats P[i] at an offset of their saved state
 Table toxicModelTable();
 Table poizoneModelTable();

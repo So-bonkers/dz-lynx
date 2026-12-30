@@ -113,12 +113,29 @@ no credential.
   A gap requires a fresh project read. Do not infer an undo lineage from revisions.
 - `session.inspect` returns a bounded overview. Large projects use `project.read`.
 - `pattern.notes`, `plugin.inspect`, `instrument.catalog`, `effect.catalog` and
-  `playlist.inspect` provide narrower paginated views. Hosted parameter values
-  use normalized `0..1` values. Catalog IDs are opaque exact strings.
+  `playlist.inspect` provide narrower paginated views. Hosted and model-backed
+  native parameter values use normalized `0..1` values. Catalog IDs are opaque
+  exact strings.
+
 - `device.state` returns `deviceStateHash` covering current saved state of
   channels, mixer devices and nested devices. It captures live vendor state and
   requires stopped playback/recording. A vendor GUI may change opaque state
   without a native revision; use document/device hashes in addition to revisions.
+
+`plugin.inspect` without a target also includes built-in instruments whose engine
+has a `ModelParams` table. A targeted native instrument has `type: "native"` and
+`pluginId: "native-instrument:<kind number>"`; its paged `parameters` use the
+same field names as native effects. `index` is the engine-native index (it need
+not be contiguous), `value`, `minimum` and `maximum` are normalized, and
+`nativeMinimum`, `nativeMaximum`, `nativeValue` and `displayValue` expose the raw
+range, current raw value and formatted text.
+
+`plugin.parameters_set` accepts the same instrument target and 1–64 changes with
+`index`, `value` and `expectedValue`. Every change is validated and applied as one
+all-or-nothing native undo step; an unknown index, a stale expected value, or a
+value the state cannot take is refused without changing the instrument. A built-in
+instrument without such a table is refused with "This instrument has no settings
+in this API yet."
 
 Every `pattern.notes` object contains `start`, `length`, `channel`, `key`,
 `velocity`, `pan`, `muted`, `finePitch`, `slide`, `porta`, `release`, `modX`,
