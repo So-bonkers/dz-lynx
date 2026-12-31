@@ -2994,7 +2994,12 @@ void MainComponent::layoutUnderToolbar()
     const auto toolbarBand = juce::Rectangle<int> (0, 0, getWidth(), toolbarHeight);
     for (auto* child : getChildren())
         if (auto* button = dynamic_cast<IconButton*> (child))
-            button->setTopBar (child->getBounds().intersects (toolbarBand));
+        {
+            // Buttons inside a panel sit on the panel's face, not on the bar: they keep the panel colours.
+            const auto centre = child->getBounds().getCentre();
+            const auto inPanel = std::any_of (panelBounds.begin(), panelBounds.end(), [centre] (const auto& r) { return r.contains (centre); });
+            button->setTopBar (! inPanel && child->getBounds().intersects (toolbarBand));
+        }
 
     // the toolbar's edit mode: its overlay over the toolbar, and its tray between the toolbar and the windows
     const auto tray = toolbarEditor != nullptr ? toolbar::EditOverlay::trayHeight : 0;
