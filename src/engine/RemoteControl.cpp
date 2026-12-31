@@ -17,6 +17,7 @@
 #include "engine/RemoteAuthentication.h"
 #include "core/AudioLevels.h"
 #include "core/ExportOptions.h"
+#include "core/MixerOps.h"
 #include "core/SessionIds.h"
 #include "engine/RemoteError.h"
 #include "engine/SessionPack.h"
@@ -367,6 +368,8 @@ struct RemoteControl::Impl final : juce::Thread
             job->engine = std::make_unique<AudioEngine> (false);
             job->engine->getTransport().sampleRate.store (rate);
             job->engine->setParallelSampleDecode (false);
+            if (mixerops::currentTrack (copy) > 0)
+                job->engine->setCurrentTrackSource (0); // as the export does: the Current track hears no live source
             job->engine->setSong (std::move (copy));
             return job;
         }
@@ -718,10 +721,11 @@ struct RemoteControl::Impl final : juce::Thread
             return failure (audiolevels::failureMessage, "failed");
         }
 
-        // stop and close cancel the render safely: the blocks end as soon as the work or the thread is asked to stop
-        const auto stopped = [this, weak, work] {
+        // stop, close and the deadline cancel the render safely: the blocks end as soon as one of them happens
+        const auto stopped = [this, weak, work, deadline] {
             const auto owner = weak.lock();
-            return owner == nullptr || ! owner->active || work->cancelled.load() || threadShouldExit();
+            return owner == nullptr || ! owner->active || work->cancelled.load() || threadShouldExit()
+                || juce::Time::getMillisecondCounterHiRes() >= deadline;
         };
         auto& job = *work->job;
         MeasureConsumer consumer (*job.engine, job, stopped);
