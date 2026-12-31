@@ -79,6 +79,11 @@ public:
     bool isTiled() const noexcept { return layout.tiled; }
     void setTiled (bool shouldTile); // the docked arrangement, or LYNX's floating one
     std::function<bool()> wantsTiled;
+    // The docked arrangement's right-hand column (core Layout::sideColumn). `content` is not owned; onSideColumn says
+    // whether it is shown, so that its owner can move things into it and back.
+    void setSideColumn (juce::Component* content);
+    std::function<void (bool)> onSideColumn;
+    void focusPanel (Panel panel); // as a click on a panel that shows
     void lookAndFeelChanged() override;
     int bringBackOffscreen();
     juce::String getLayoutText() const;
@@ -181,6 +186,9 @@ public:
     juce::Component* editorAnchorForTest (const juce::Component& window) const;
 
 private:
+    void placeSideColumn();
+    juce::Component* sideColumn = nullptr;
+    bool sideColumnShown = false;
     struct EditorWindow;
     struct EditorWatch;
     std::vector<std::unique_ptr<EditorWindow>> editorWindowList;

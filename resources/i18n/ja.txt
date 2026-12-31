@@ -3724,6 +3724,7 @@ countries: jp
 "LoFi" = "ローファイ"
 "+ output" = "+ 出力"
 "Add effect" = "エフェクトを追加"
+"{0} effects" = "{0} のエフェクト"
 "Add instrument" = "インストゥルメントを追加"
 "Add plugin effect (VST/VST3/CLAP)" = "プラグインエフェクトを追加 (VST/VST3/CLAP)"
 "Add plugin instrument (VST/VST3/CLAP)" = "プラグインインストゥルメントを追加 (VST/VST3/CLAP)"

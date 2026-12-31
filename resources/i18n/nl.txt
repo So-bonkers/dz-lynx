@@ -3723,6 +3723,7 @@ countries: nl be
 "LoFi" = "LoFi"
 "+ output" = "+ uitgang"
 "Add effect" = "Effect toevoegen"
+"{0} effects" = "Effecten van {0}"
 "Add instrument" = "Instrument toevoegen"
 "Add plugin effect (VST/VST3/CLAP)" = "Plugin-effect toevoegen (VST/VST3/CLAP)"
 "Add plugin instrument (VST/VST3/CLAP)" = "Plugin-instrument toevoegen (VST/VST3/CLAP)"

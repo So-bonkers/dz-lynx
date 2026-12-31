@@ -6747,7 +6747,6 @@ namespace
 {
 constexpr int panelHeader = 30;
 constexpr int inputRowHeight = 30; // the input row (arm, audio input source) above the slots
-constexpr int slotsTop = panelHeader + inputRowHeight;
 constexpr int slotHeight = 24;
 const EffectKind allEffects[] = { EffectKind::eq,     EffectKind::parametricEq, EffectKind::facetEq, EffectKind::compressor, EffectKind::limiter, EffectKind::apexLimiter,
                                       EffectKind::delay,  EffectKind::reverb,       EffectKind::chorus,     EffectKind::filter,
@@ -6923,13 +6922,15 @@ EffectsPanel::~EffectsPanel()
 
 juce::Rectangle<int> EffectsPanel::armBounds() const
 {
-    return { 8, panelHeader + 2, 24, inputRowHeight - 8 };
+    return { 8, topInset() + 2, 24, inputRowHeight - 8 };
 }
 
 juce::Rectangle<int> EffectsPanel::inputBoxBounds() const
 {
     const auto left = track > 0 ? 38 : 8; // (round 190qw: the Master has no arm button, its box lines up with the slots)
-    return { left, panelHeader + 2, getWidth() - 8 - left, inputRowHeight - 8 };
+    // (in the side column the insert's effects switch shares this row: the header is the panel's own)
+    const auto right = hosted && slots() != nullptr && ! slots()->empty() ? 62 : 8;
+    return { left, topInset() + 2, getWidth() - right - left, inputRowHeight - 8 };
 }
 
 void EffectsPanel::groupIntoRack (int slot, bool all)
@@ -7053,17 +7054,17 @@ int EffectsPanel::effectIn (int row) const
 
 juce::Rectangle<int> EffectsPanel::mixBounds (int slot) const
 {
-    return slotBounds (slot).withTrimmedRight (20).removeFromRight (24);
+    return slotBounds (slot).withTrimmedRight (skin::active() != nullptr ? 6 : 20).removeFromRight (24);
 }
 
 juce::Rectangle<int> EffectsPanel::ledBounds (int slot) const
 {
-    return slotBounds (slot).removeFromRight (20);
+    return skin::active() != nullptr ? slotBounds (slot).removeFromLeft (24) : slotBounds (slot).removeFromRight (20);
 }
 
 juce::Rectangle<int> EffectsPanel::arrowBounds (int slot) const
 {
-    return slotBounds (slot).removeFromLeft (18);
+    return skin::active() != nullptr ? slotBounds (slot).withTrimmedRight (32).removeFromRight (14) : slotBounds (slot).removeFromLeft (18);
 }
 
 // --- the insert's built-in EQ and its output (FL's layout under the slots, REA round 104) ---------
@@ -7125,6 +7126,8 @@ float eqResponseDb (const TrackEq& eq, double hz, double sampleRate)
 } // namespace
 
 constexpr int eqFoldBarHeight = 20;
+// the drawn themes' "Add effect" button under the output row
+static int buttonRow() { return skin::active() != nullptr ? 32 : 0; }
 
 bool EffectsPanel::eqShown() const
 {
@@ -7134,8 +7137,8 @@ bool EffectsPanel::eqShown() const
 int EffectsPanel::belowHeight (bool folded) const
 {
     if (! eqShown()) // clean mixer: only the output row
-        return outputRowHeight + 8;
-    return outputRowHeight + eqFoldBarHeight + (folded ? 4 : eqGraphHeight + eqKnobsHeight + 14);
+        return outputRowHeight + 8 + buttonRow();
+    return buttonRow() + outputRowHeight + eqFoldBarHeight + (folded ? 4 : eqGraphHeight + eqKnobsHeight + 14);
 }
 
 int EffectsPanel::bottomTop() const
@@ -7202,7 +7205,7 @@ juce::Rectangle<int> EffectsPanel::eqKnobBounds (int band, int what) const
 
 juce::Rectangle<int> EffectsPanel::outputBounds() const
 {
-    return { 34, getHeight() - outputRowHeight - 2, getWidth() - 42, outputRowHeight - 8 };
+    return { 34, getHeight() - outputRowHeight - 2 - buttonRow(), getWidth() - 42, outputRowHeight - 8 };
 }
 
 juce::Point<float> EffectsPanel::eqHandle (int band) const
@@ -7301,9 +7304,15 @@ void EffectsPanel::paintEq (juce::Graphics& g)
     {
         // the response graph: frequency (log) across, ±18 dB up and down
         const auto graph = eqGraphBounds().toFloat();
-        theme::fillRoundRect (g, graph, radius::sm, colour::bg1);
-        g.setColour (colour::border);
-        g.drawRoundedRectangle (graph.reduced (0.5f), radius::sm, 1.0f);
+        const auto* drawn = skin::active();
+        if (drawn != nullptr)
+            drawn->paintGraphBox (g, graph);
+        else
+        {
+            theme::fillRoundRect (g, graph, radius::sm, colour::bg1);
+            g.setColour (colour::border);
+            g.drawRoundedRectangle (graph.reduced (0.5f), radius::sm, 1.0f);
+        }
         const auto inner = graph.reduced (4.0f);
         g.setColour (colour::gridBeat);
         for (float hz : { 100.0f, 1000.0f, 10000.0f })
@@ -7327,6 +7336,17 @@ void EffectsPanel::paintEq (juce::Graphics& g)
         }
         // (round 190oa, DF-86: FL's curve turns orange, 255,203,106, while a right-drag sets a band's level)
         g.setColour (eqLevelDrag && isEqPoint (dragParam) ? juce::Colour (0xffffcb6a) : eq.active() ? colour::accent : colour::textSecondary.withAlpha (0.6f));
+        if (drawn != nullptr) // the area under the curve, lightly
+        {
+            auto under = curve;
+            under.lineTo (inner.getRight(), inner.getBottom());
+            under.lineTo (inner.getX(), inner.getBottom());
+            under.closeSubPath();
+            const auto accent = juce::Colour (drawn->col().acc);
+            g.setColour (accent.withAlpha (0.18f));
+            g.fillPath (under);
+            g.setColour (eq.active() ? accent : accent.withAlpha (0.6f));
+        }
         g.strokePath (curve, juce::PathStrokeType (1.5f));
 
         for (int b = 0; b < 3; ++b)
@@ -7917,9 +7937,11 @@ constexpr int slotScrollBarWidth = 6, addTabHeight = 12;
 juce::Rectangle<int> EffectsPanel::slotBounds (int slot) const
 {
     const auto first = firstRow();
-    if (slot < first || slot >= first + flEffectSlots)
+    if (slot < first || slot >= first + shownRows())
         return {};
-    return { 8, slotsTop + (slot - first) * slotHeight, getWidth() - 16 - (slotsScroll() ? slotScrollBarWidth + 2 : 0), slotHeight - 3 };
+    const auto side = skin::active() != nullptr ? 6 : 8;
+    return { side, slotsTop() + (slot - first) * slotStep(), getWidth() - 2 * side - (slotsScroll() ? slotScrollBarWidth + 2 : 0),
+             slotStep() - (skin::active() != nullptr ? 4 : 3) };
 }
 
 int EffectsPanel::rowCount() const
@@ -7935,7 +7957,7 @@ int EffectsPanel::firstRow() const
 
 juce::Rectangle<int> EffectsPanel::listBounds() const
 {
-    return { 8, slotsTop, getWidth() - 16, flEffectSlots * slotHeight - 3 };
+    return { 8, slotsTop(), getWidth() - 16, juce::jmax (0, shownRows() * slotStep() - 3) };
 }
 
 juce::Rectangle<int> EffectsPanel::slotScrollBounds() const
@@ -7947,13 +7969,15 @@ juce::Rectangle<int> EffectsPanel::slotScrollBounds() const
 
 juce::Rectangle<int> EffectsPanel::addTabBounds() const
 {
+    if (skin::active() != nullptr) // the "Add effect" button at the panel's foot
+        return { 6, getHeight() - 30, getWidth() - 12, 24 };
     const auto list = listBounds();
     return { list.getCentreX() - 30, list.getBottom() + 2, 60, addTabHeight };
 }
 
 int EffectsPanel::slotsBottom() const
 {
-    return listBounds().getBottom() + 3 + addTabHeight;
+    return listBounds().getBottom() + 3 + (skin::active() != nullptr ? 0 : addTabHeight);
 }
 
 void EffectsPanel::scrollSlotsTo (int first)
@@ -8263,9 +8287,12 @@ void EffectsPanel::paint (juce::Graphics& g)
 {
     const uitrace::Scope trace ("EffectsPanel paint", true, g.getClipBounds());
     using namespace theme;
-    g.fillAll (colour::bg2);
+    const auto* drawn = skin::active();
+    g.fillAll (drawn != nullptr ? juce::Colour (drawn->col().panel) : colour::bg2);
     g.setColour (colour::border);
     g.drawVerticalLine (0, 0.0f, (float) getHeight());
+    if (hosted)
+        paintSkinnedHead (g);
 
     const auto* s = slots();
 
@@ -8279,8 +8306,9 @@ void EffectsPanel::paint (juce::Graphics& g)
     // input box says "(none)" (design190ia/shots/ref/fl-mixer.png: "Mixer - Master", "(none)"); the other layouts keep theirs
     const auto flTitles = layoutstyle::current() == layoutstyle::Style::pattern;
     const auto trackName = lynx::utf8text::toJuce (song.mixer[(std::size_t) track].name);
-    textcache::drawText (g, flTitles ? tr ("Mixer - {0}", { trackName }) : tr ("Effects: {0}", { trackName }), 10, 4,
-                getWidth() - 70, panelHeader - 8, juce::Justification::centredLeft, true);
+    if (! hosted)
+        textcache::drawText (g, flTitles ? tr ("Mixer - {0}", { trackName }) : tr ("Effects: {0}", { trackName }), 10, 4,
+                    getWidth() - 70, panelHeader - 8, juce::Justification::centredLeft, true);
 
     // input row: arm switch (inserts) and the audio input source with its level (the Master has one too, as in FL;
     // REA round 143)
@@ -8358,8 +8386,13 @@ void EffectsPanel::paint (juce::Graphics& g)
 
     // the slots, as FL draws them: options arrow, name ("Slot N" when empty), mix knob, LED (rows: FL's slot places, an
     // effect may sit below empty slots, round 170b); the 10 rows in view (FL 2026.2's list scrolls past them, round 190qf)
-    for (int row = firstRow(), end = juce::jmin (rowCount(), firstRow() + flEffectSlots); row < end; ++row)
+    for (int row = firstRow(), end = juce::jmin (rowCount(), firstRow() + shownRows()); row < end; ++row)
     {
+        if (drawn != nullptr)
+        {
+            paintSkinnedSlot (g, row);
+            continue;
+        }
         const auto i = effectIn (row); // the effect shown here, -1 = empty
         const auto r = slotBounds (row);
         const auto filled = i >= 0;
@@ -8488,6 +8521,9 @@ void EffectsPanel::paint (juce::Graphics& g)
         theme::fillRoundRect (g, juce::Rectangle<float> ((float) bar.getX() + 1.0f, y, (float) bar.getWidth() - 2.0f, h), 2.5f,
                               slotScrollDrag ? colour::textSecondary : colour::borderStrong);
     }
+    if (drawn != nullptr)
+        drawn->paintButton (g, addTabBounds().toFloat(), tr ("Add effect"), { false, hoverAddTab, false, true });
+    else
     {
         const auto tab = addTabBounds().toFloat();
         const auto canAdd = rowCount() < maxEffectSlots;
@@ -8765,6 +8801,8 @@ void EffectsPanel::mouseDown (const juce::MouseEvent& e)
     {
         if (flmods::popup (e.mods))
             showAddTabMenu();
+        else if (e.mods.isLeftButtonDown() && skin::active() != nullptr)
+            addEffectFromButton (e);
         else if (e.mods.isLeftButtonDown())
             addSlotRow();
         return;
@@ -9367,8 +9405,9 @@ ui::Hint EffectsPanel::hintAt (juce::Point<int> p)
 
     if (addTabBounds().contains (p)) // (round 190qf)
     {
-        h.text = rowCount() < maxEffectSlots ? tr ("Add an effect slot (up to {0})", { juce::String (maxEffectSlots) })
-                                             : tr ("{0} slots (the most)", { juce::String (maxEffectSlots) });
+        h.text = skin::active() != nullptr      ? tr ("Add effect")
+                 : rowCount() < maxEffectSlots  ? tr ("Add an effect slot (up to {0})", { juce::String (maxEffectSlots) })
+                                                : tr ("{0} slots (the most)", { juce::String (maxEffectSlots) });
         h.hasMenu = true;
         return h;
     }
@@ -9436,12 +9475,12 @@ void EffectsPanel::mouseDrag (const juce::MouseEvent& e)
         if (e.getDistanceFromDragStart() > 4)
         {
             // past the list's top or bottom edge, the list scrolls one row a step (round 190qf)
-            if (e.y < slotsTop && firstRow() > 0)
+            if (e.y < slotsTop() && firstRow() > 0)
                 scrollSlotsTo (firstRow() - 1);
-            else if (e.y >= listBounds().getBottom() && e.y < slotsBottom() + slotHeight && firstRow() + flEffectSlots < rowCount())
+            else if (e.y >= listBounds().getBottom() && e.y < slotsBottom() + slotStep() && firstRow() + flEffectSlots < rowCount())
                 scrollSlotsTo (firstRow() + 1);
             const auto target = juce::jlimit (firstRow(), juce::jmin (rowCount(), firstRow() + flEffectSlots) - 1,
-                                              firstRow() + (e.y - slotsTop) / slotHeight); // (empty slots too, as FL)
+                                              firstRow() + (e.y - slotsTop()) / slotStep()); // (empty slots too, as FL)
             if (target != dropSlot)
             {
                 dropSlot = target;
@@ -9907,6 +9946,8 @@ juce::Rectangle<int> EffectsPanel::fxSwitchForCheck() const { return fxSwitchBou
 
 juce::Rectangle<int> EffectsPanel::fxSwitchBounds() const
 {
+    if (hosted)
+        return { getWidth() - 56, topInset() + 2, 48, inputRowHeight - 8 };
     return { getWidth() - 58, 6, 48, panelHeader - 12 };
 }
 
@@ -11393,11 +11434,36 @@ void MixerComponent::selectTrack (int track)
         viewport.setViewPosition (juce::jmax (0, x - view.getWidth() / 2), 0);
 }
 
+void MixerComponent::EffectsColumn::resized()
+{
+    if (! owner.effectsDocked)
+        return;
+    owner.effectsView.setBounds (getLocalBounds());
+    owner.effects.fitToView (getWidth(), getHeight(), owner.effectsView.getScrollBarThickness());
+}
+
+void MixerComponent::dockEffects (bool toColumn)
+{
+    if (toColumn == effectsDocked)
+        return;
+    effectsDocked = toColumn;
+    effects.setHosted (toColumn);
+    if (toColumn)
+        effectsColumn.addAndMakeVisible (effectsView);
+    else
+        addAndMakeVisible (effectsView);
+    effectsColumn.resized();
+    resized();
+}
+
 void MixerComponent::resized()
 {
     auto area = getLocalBounds();
-    effectsView.setBounds (inspectorLeft ? area.removeFromLeft (effectsWidth) : area.removeFromRight (effectsWidth));
-    effects.fitToView (effectsView.getWidth(), effectsView.getHeight(), effectsView.getScrollBarThickness());
+    if (! effectsDocked)
+    {
+        effectsView.setBounds (inspectorLeft ? area.removeFromLeft (effectsWidth) : area.removeFromRight (effectsWidth));
+        effects.fitToView (effectsView.getWidth(), effectsView.getHeight(), effectsView.getScrollBarThickness());
+    }
     viewport.setBounds (area);
     // Under a drawn theme the Mixer is docked lower than the strips need: they keep their height and scroll, rather
     // than run their rows into each other.
@@ -11407,6 +11473,7 @@ void MixerComponent::resized()
     viewport.setScrollBarsShown (scrolls, true);
     strips.setVisibleHeight (scrolls ? leastStripHeight : room);
 }
+#include "ui/skin/SkinEffects.inc"
 #include "ui/MixerAccessibility190zg.inc" // round 190zg-b (K-a11yScreenReader d5a8e4, C-mixer f869ab)
 #include "ui/MixerSlotsAccessibility190zp.inc" // round 190zp-c (K-a11yScreenReader d5a8e4)
 } // namespace lynx

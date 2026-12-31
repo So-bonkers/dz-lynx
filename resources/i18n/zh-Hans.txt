@@ -3724,6 +3724,7 @@ countries: cn sg
 "LoFi" = "LoFi"
 "+ output" = "+ 输出"
 "Add effect" = "添加效果器"
+"{0} effects" = "{0} 效果器"
 "Add instrument" = "添加乐器"
 "Add plugin effect (VST/VST3/CLAP)" = "添加插件效果器（VST/VST3/CLAP）"
 "Add plugin instrument (VST/VST3/CLAP)" = "添加插件乐器（VST/VST3/CLAP）"

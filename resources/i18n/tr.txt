@@ -3723,6 +3723,7 @@ countries: tr
 "LoFi" = "LoFi"
 "+ output" = "+ çıkış"
 "Add effect" = "Efekt ekle"
+"{0} effects" = "{0} efektleri"
 "Add instrument" = "Enstrüman ekle"
 "Add plugin effect (VST/VST3/CLAP)" = "Plugin efekt ekle (VST/VST3/CLAP)"
 "Add plugin instrument (VST/VST3/CLAP)" = "Plugin enstrüman ekle (VST/VST3/CLAP)"

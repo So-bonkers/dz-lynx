@@ -1390,6 +1390,10 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
             togglePluginPicker();
     };
     workspace.wantsTiled = [this] { return layoutStyle == layoutstyle::Style::pattern; };
+    // the docked layout's right-hand column holds the effects panel (a copilot panel can join it there)
+    mixer.onEffectsPressed = [this] { workspace.focusPanel (Panel::mixer); };
+    workspace.onSideColumn = [this] (bool shown) { mixer.dockEffects (shown); };
+    workspace.setSideColumn (&mixer.getEffectsColumn());
     workspace.onDefaultLayout = [this] {
         fitChannelRack (true);
         // round 190y0 (part A1): a first start in the Simple or Clip-launch layout (no workspace saved yet) gets that

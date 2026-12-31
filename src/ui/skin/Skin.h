@@ -137,6 +137,13 @@ public:
     // two level wells, `left` and `right` 0..1
     virtual void paintTrackMeter (juce::Graphics& g, juce::Rectangle<float> r, float left, float right) const;
 
+    // --- mixer and effects (ui/skin/SkinMixer.cpp) ----------------------------------------------
+    virtual void paintButton (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& label, ButtonState state) const;
+    // an effect's row: name over a value; the light and the knob are drawn by the caller
+    virtual void paintFxSlot (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name, const juce::String& sub, bool on,
+                              bool selected, bool hovered) const;
+    virtual void paintGraphBox (juce::Graphics& g, juce::Rectangle<float> r) const; // a grid behind a curve
+
     // --- channel rack (ui/skin/SkinRack.cpp) ----------------------------------------------------
     virtual RackMetrics rackMetrics() const { return {}; }
     virtual void paintRackName (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour channel, const juce::String& name, bool selected,

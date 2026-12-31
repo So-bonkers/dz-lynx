@@ -3725,6 +3725,7 @@ countries: it ch sm
 "LoFi" = "LoFi"
 "+ output" = "+ uscita"
 "Add effect" = "Aggiungi effetto"
+"{0} effects" = "Effetti di {0}"
 "Add instrument" = "Aggiungi strumento"
 "Add plugin effect (VST/VST3/CLAP)" = "Aggiungi effetto plugin (VST/VST3/CLAP)"
 "Add plugin instrument (VST/VST3/CLAP)" = "Aggiungi strumento plugin (VST/VST3/CLAP)"

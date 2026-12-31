@@ -3725,6 +3725,7 @@ countries: kr
 "LoFi" = "로파이"
 "+ output" = "+ 출력"
 "Add effect" = "이펙트 추가"
+"{0} effects" = "{0} 이펙트"
 "Add instrument" = "악기 추가"
 "Add plugin effect (VST/VST3/CLAP)" = "플러그인 이펙트 추가(VST/VST3/CLAP)"
 "Add plugin instrument (VST/VST3/CLAP)" = "플러그인 악기 추가(VST/VST3/CLAP)"

@@ -1845,7 +1845,38 @@ void Workspace::applyLayout (bool fadePanels)
     keepEditorWindowsOnTop(); // (round 190jy: above a plain frame added again)
     nativechild::raiseOverlays();
     setFocusedPanel (layout.focused);
+    placeSideColumn();
     repaint();
+}
+
+void Workspace::setSideColumn (juce::Component* content)
+{
+    sideColumn = content;
+    if (content != nullptr)
+    {
+        addChildComponent (content);
+        content->toBack();
+    }
+}
+
+void Workspace::focusPanel (Panel panel)
+{
+    if (isPanelVisible (panel))
+        show (panel);
+}
+
+void Workspace::placeSideColumn()
+{
+    if (sideColumn == nullptr)
+        return;
+    const auto area = skin::active() != nullptr ? toJuce (layout.sideColumn()) : juce::Rectangle<int>();
+    const auto show = ! area.isEmpty();
+    if (show)
+        sideColumn->setBounds (area);
+    if (show != sideColumnShown && onSideColumn != nullptr)
+        onSideColumn (show);
+    sideColumnShown = show;
+    sideColumn->setVisible (show);
 }
 
 void Workspace::resized()
@@ -2010,6 +2041,8 @@ void Workspace::lookAndFeelChanged()
     if (layoutReady && pristine && drawn != drawnTheme)
         resetLayout();
     drawnTheme = drawn;
+    if (layoutReady)
+        placeSideColumn();
 }
 
 void Workspace::setTiled (bool shouldTile)

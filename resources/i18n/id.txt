@@ -3725,6 +3725,7 @@ countries: id
 "LoFi" = "LoFi"
 "+ output" = "+ output"
 "Add effect" = "Tambah efek"
+"{0} effects" = "Efek {0}"
 "Add instrument" = "Tambah instrumen"
 "Add plugin effect (VST/VST3/CLAP)" = "Tambah efek plugin (VST/VST3/CLAP)"
 "Add plugin instrument (VST/VST3/CLAP)" = "Tambah instrumen plugin (VST/VST3/CLAP)"

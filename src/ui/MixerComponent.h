@@ -862,6 +862,9 @@ public:
     // the heights the panel needs with the EQ open and folded (the knobs of the selected effect may be cut below)
     int neededHeight (bool folded) const;
 
+    // the panel is in the side column: it draws its own panel header
+    void setHosted (bool shouldBeHosted);
+
     void paint (juce::Graphics& g) override;
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
@@ -891,6 +894,15 @@ private:
     void setValue (int param, int slot, double value);
     int mixKnobAt (juce::Point<int> p) const; // slot whose dry/wet knob is at p, or -1
     juce::Rectangle<int> slotBounds (int slot) const;
+    // (ui/skin/SkinEffects.inc) a drawn theme's sizes and drawing
+    bool hosted = false;
+    int topInset() const;
+    int slotsTop() const;
+    int slotStep() const;
+    int shownRows() const; // the slot places in view; a drawn theme leaves out the empty ones after the last effect
+    void addEffectFromButton (const juce::MouseEvent& e);
+    void paintSkinnedHead (juce::Graphics& g);
+    void paintSkinnedSlot (juce::Graphics& g, int row);
     juce::Rectangle<int> mixBounds (int slot) const; // dry/wet knob on the slot's row
     static constexpr int mixParam = -2;
     // FL's layout (REA round 104)
@@ -1138,6 +1150,10 @@ public:
     MixerSwitchChips& getSwitchChips() { return switchChips; }
 
     static constexpr int effectsWidth = 300;
+    // The effects panel can leave the mixer for the docked layout's side column (Workspace::setSideColumn) and come back.
+    juce::Component& getEffectsColumn() noexcept { return effectsColumn; }
+    void dockEffects (bool toColumn);
+    std::function<void()> onEffectsPressed; // the column was clicked: the keys go to the mixer
     // round 190zp-c (C-mixer fdec81; FL 2026 Mixer › View › "Track inspector on left side", capture mv-toggled-inspectorleft.png):
     // the effects panel on the strips' left instead of their right (off by default, as FL; ui-options.txt mixerInspectorLeft)
     static inline bool inspectorLeft = false;
@@ -1158,6 +1174,25 @@ private:
     juce::Viewport viewport;
     juce::Viewport effectsView; // the effects panel scrolls when the mixer is short (round 163)
     EffectsPanel effects;
+    struct EffectsColumn final : juce::Component
+    {
+        explicit EffectsColumn (MixerComponent& m) : owner (m) { addMouseListener (&press, true); }
+        ~EffectsColumn() override { removeMouseListener (&press); }
+        void resized() override;
+        struct Press final : juce::MouseListener
+        {
+            explicit Press (MixerComponent& m) : mixer (m) {}
+            void mouseDown (const juce::MouseEvent&) override
+            {
+                if (mixer.onEffectsPressed != nullptr)
+                    mixer.onEffectsPressed();
+            }
+            MixerComponent& mixer;
+        };
+        MixerComponent& owner;
+        Press press { owner };
+    } effectsColumn { *this };
+    bool effectsDocked = false;
     MixerLayoutBox layoutBox { strips };
     MixerSwitchChips switchChips { engine, strips };
     MixerTitleTools titleTools { switchChips, layoutBox };

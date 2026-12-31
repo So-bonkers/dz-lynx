@@ -3723,6 +3723,7 @@ countries: ru by kz
 "LoFi" = "LoFi"
 "+ output" = "+ выход"
 "Add effect" = "Добавить эффект"
+"{0} effects" = "Эффекты: {0}"
 "Add instrument" = "Добавить инструмент"
 "Add plugin effect (VST/VST3/CLAP)" = "Добавить плагин-эффект (VST/VST3/CLAP)"
 "Add plugin instrument (VST/VST3/CLAP)" = "Добавить плагин-инструмент (VST/VST3/CLAP)"

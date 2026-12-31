@@ -3725,6 +3725,7 @@ countries: tw hk mo
 "LoFi" = "LoFi"
 "+ output" = "+ 輸出"
 "Add effect" = "新增效果器"
+"{0} effects" = "{0} 效果器"
 "Add instrument" = "新增樂器"
 "Add plugin effect (VST/VST3/CLAP)" = "新增外掛效果器（VST/VST3/CLAP）"
 "Add plugin instrument (VST/VST3/CLAP)" = "新增外掛樂器（VST/VST3/CLAP）"

@@ -108,7 +108,8 @@ Layout Layout::makeDocked (int width, int height)
     if (l.width < smallestWidth || l.height < smallestHeight)
         return l;
 
-    const auto x = gap + browserWidth + gap, right = l.width - gap;
+    const auto side = l.width >= sideColumnFrom ? sideColumnWidth + gap : 0;
+    const auto x = gap + browserWidth + gap, right = l.width - gap - side;
     const auto rows = l.height - 4 * gap;
     const auto total = playlistShare + middleShare + mixerShare;
     const auto playlistHeight = rows * playlistShare / total, middleHeight = rows * middleShare / total;
@@ -125,6 +126,14 @@ Layout Layout::makeDocked (int width, int height)
     l.browserDock = Dock::none; // it keeps the margin around it
     l.tiled = true;
     return l;
+}
+
+Rect Layout::sideColumn() const noexcept
+{
+    constexpr int gap = 8;
+    if (! tiled || width < sideColumnFrom)
+        return {};
+    return { width - gap - sideColumnWidth, gap, sideColumnWidth, height - 2 * gap };
 }
 
 bool Layout::browserDocked() const noexcept

@@ -89,6 +89,10 @@ struct Layout
     // The drawn themes' arrangement: all five panels tiled (Browser left; Playlist, Channel Rack and Piano Roll,
     // Mixer to its right), 8 px apart. A desktop too small to tile gets makeDefault().
     static Layout makeDocked (int width, int height);
+    // The column right of the docked panels (the effects panel now; a copilot can share it later): empty when the
+    // layout is not docked or the window is too narrow for one.
+    static constexpr int sideColumnWidth = 300, sideColumnFrom = 1440;
+    Rect sideColumn() const noexcept;
     // The desktop changed size while the layout is still the untouched default: take the default rects for
     // the new size (instead of scaling), keeping what is shown, maximised, the order and the focus.
     void relayoutDefault (int newWidth, int newHeight);
