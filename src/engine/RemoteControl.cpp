@@ -15,8 +15,11 @@
 #include "engine/RemotePatternControl.h"
 #include "engine/RemoteJsonLimits.h"
 #include "engine/RemoteAuthentication.h"
+#include "core/AudioLevels.h"
+#include "core/ExportOptions.h"
 #include "core/SessionIds.h"
 #include "engine/RemoteError.h"
+#include "engine/SessionPack.h"
 #include "engine/RemoteFileSecurity.h"
 #include "engine/RemoteProjectControl.h"
 #include "engine/RemoteNotes.h"
@@ -26,6 +29,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -112,6 +116,90 @@ RemoteControl::Extension& extensionHandler()
     static RemoteControl::Extension handler;
     return handler;
 }
+
+// audio.measure's private engine and what its one render measures. The engine is made on the message thread;
+// wherever the job is dropped last (a timeout can strand it), the engine goes back there to be destroyed.
+struct MeasureJob
+{
+    std::unique_ptr<AudioEngine> engine;
+    std::size_t mixerSize = 0;
+    double sampleRate = 44100.0;
+    std::int64_t musicFrames = 0; // the exact samples measured, after the delay compensation's trim
+    audiolevels::TickRange range {};
+    std::vector<int> tracks;        // the non-Master mixer indices, ascending
+    std::vector<std::string> names; // their names
+
+    ~MeasureJob()
+    {
+        if (engine == nullptr)
+            return;
+        auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+        if (mm == nullptr || mm->isThisTheMessageThread())
+            return; // destroyed here: on the message thread, or no loop left to send it to
+        auto dying = std::make_shared<std::unique_ptr<AudioEngine>> (std::move (engine));
+        juce::MessageManager::callAsync ([dying] {});
+    }
+};
+
+// audio.measure's one shared render: the finished Master from the graph's raw output (the Master's tap 0 is only its
+// pre-route input), every positive bus from its post-fader insert tap, the delay compensation's trim dropped, and the
+// taps cleared after each block so an inactive track cannot reuse stale samples.
+struct MeasureConsumer final : AudioEngine::RenderOptions::Shared
+{
+    MeasureConsumer (AudioEngine& e, const MeasureJob& job, std::function<bool()> stopped)
+        : engine (e), job (job), stopped (std::move (stopped))
+    {
+        meters.push_back (std::make_unique<audiolevels::LevelMeter> (job.sampleRate));
+        for (std::size_t k = 0; k < job.tracks.size(); ++k)
+            meters.push_back (std::make_unique<audiolevels::LevelMeter> (job.sampleRate));
+    }
+
+    void start (int latency) override
+    {
+        trim = std::max<std::int64_t> (0, latency); // the delay compensation's trim (RenderOptions::trimPdc)
+        total = trim + job.musicFrames;             // the exact length after the trim
+        taps.capacity = AudioEngine::renderBlockSize;
+        taps.wanted.assign (job.mixerSize, 0);
+        taps.data.assign (job.mixerSize, {});
+        for (const auto t : job.tracks)
+        {
+            taps.wanted[(std::size_t) t] = 1;
+            taps.data[(std::size_t) t].assign ((std::size_t) taps.capacity * 2, 0.0f);
+        }
+        engine.setRenderTaps (&taps);
+    }
+
+    int nextBlock (std::int64_t done) override
+    {
+        if (done >= total || stopped ())
+            return 0;
+        return (int) std::min<std::int64_t> (AudioEngine::renderBlockSize, total - done);
+    }
+
+    void block (const juce::AudioBuffer<float>& raw, std::int64_t done, int n) override
+    {
+        const auto skip = (int) std::clamp<std::int64_t> (trim - done, (std::int64_t) 0, (std::int64_t) n);
+        if (skip < n)
+        {
+            const auto frames = n - skip;
+            meters.front()->push (raw.getReadPointer (0, skip), raw.getReadPointer (1, skip), frames);
+            for (std::size_t k = 0; k < job.tracks.size(); ++k)
+            {
+                const auto t = (std::size_t) job.tracks[k];
+                meters[k + 1]->push (taps.left ((int) t) + skip, taps.right ((int) t) + skip, frames);
+            }
+        }
+        for (const auto t : job.tracks)
+            std::fill (taps.data[(std::size_t) t].begin(), taps.data[(std::size_t) t].end(), 0.0f);
+    }
+
+    AudioEngine& engine;
+    const MeasureJob& job;
+    std::function<bool()> stopped;
+    std::vector<std::unique_ptr<audiolevels::LevelMeter>> meters; // [0]: the Master, then job.tracks
+    RackRenderer::RenderTaps taps;
+    std::int64_t trim = 0, total = 0;
+};
 
 } // namespace
 
@@ -219,6 +307,70 @@ struct RemoteControl::Impl final : juce::Thread
                             { "revision", (juce::int64) engine.getSongStamp() } });
         }
 
+        // audio.measure's preparation, on the message thread: the gates, the arguments, the song snapshot, the export
+        // preparation and the private engine it renders. Throws RemoteError (busy) or std::runtime_error (invalid).
+        std::shared_ptr<MeasureJob> prepareMeasure (const juce::var& args)
+        {
+            const auto& t = engine.getTransport();
+            if (! audiolevels::transportAllowsMeasurement (t.playing.load(), engine.isRecording()))
+                throw RemoteError ("busy", audiolevels::busyMessage);
+            // the opening project replaces this one: measuring now would report the old project as the current one
+            if (engine.isOpeningProject())
+                throw RemoteError ("busy", "A project is opening; try again once it has loaded");
+
+            const auto hasFrom = args.hasProperty ("fromTick"), hasTo = args.hasProperty ("toTick");
+            if (! audiolevels::boundsArePaired (hasFrom, hasTo))
+                invalid (audiolevels::pairMessage);
+            std::int64_t from = 0, to = 0;
+            if (hasFrom)
+            {
+                from = integer (args, "fromTick", 0, audiolevels::maxTick);
+                to = integer (args, "toTick", 0, audiolevels::maxTick);
+            }
+
+            const Song snapshot = engine.getSong(); // the measurement renders a copy; the live song is not touched
+            audiolevels::TickRange range;
+            if (! audiolevels::resolveTickRange (! hasFrom, from, to, snapshot.songLength(), range))
+                invalid (audiolevels::rangeMessage);
+
+            auto rate = t.sampleRate.load();
+            if (! (rate > 0.0))
+                rate = 44100.0;
+
+            // the export preparation (as ExportJob's): the song copy for the range, frozen channels made fresh, no
+            // tail. The source song's channels, mixer, playlist, patterns and loop bounds stay as they are.
+            exportopts::Options options;
+            options.sampleRate = rate;
+            options.tail = exportopts::TailMode::cut;
+            options.range = range.wholeSong ? exportopts::Range::song : exportopts::Range::selection;
+            Song project = snapshot;
+            if (! range.wholeSong)
+            {
+                project.loopStart = range.from;
+                project.loopEnd = range.to;
+            }
+            const auto timelineKept = options.range == exportopts::Range::song && ! project.playlist.empty();
+            auto song = sessionpack::freshForExport (project, timelineKept);
+            std::int64_t musicTicks = 0, loopTicks = 0;
+            auto copy = exportopts::makeRenderSong (song, options, 0, musicTicks, loopTicks);
+
+            auto job = std::make_shared<MeasureJob>();
+            job->sampleRate = rate;
+            job->range = range;
+            job->mixerSize = snapshot.mixer.size();
+            job->tracks = audiolevels::trackIndices (snapshot.mixer.size());
+            for (const auto i : job->tracks)
+                job->names.push_back (snapshot.mixer[(std::size_t) i].name);
+            job->musicFrames = (std::int64_t) std::llround (copy.secondsForTicks (musicTicks) * rate);
+
+            // a private engine, made here: it builds its own plugin instances (the live ones are never borrowed)
+            job->engine = std::make_unique<AudioEngine> (false);
+            job->engine->getTransport().sampleRate.store (rate);
+            job->engine->setParallelSampleDecode (false);
+            job->engine->setSong (std::move (copy));
+            return job;
+        }
+
         juce::var dispatch (const juce::String& op, const juce::var& args, const std::function<bool()>& cancelled)
         {
             jassert (juce::MessageManager::getInstance()->isThisTheMessageThread());
@@ -245,7 +397,7 @@ struct RemoteControl::Impl final : juce::Thread
                     { "maxRequestBytes", (int) maxMessage }, { "maxResponseBytes", (int) maxMessage },
                     { "authentication", "hmac-sha256-mutual" }, { "capabilities", status()["capabilities"] },
                     { "operations", juce::var ([] {
-                          juce::StringArray ops { "api.describe", "status", "changes", "session.inspect", "device.state", "project.read", "project.edit", "pattern.create", "pattern.clone", "pattern.set", "pattern.notes", "plugin.inspect", "effect.catalog", "instrument.catalog", "playlist.inspect", "tempo.set", "mixer.set", "channel.set", "channel.create", "instrument.replace", "pattern.replace_notes", "plugin.parameters_set", "effect.load", "effect.remove", "playlist.edit", "transport.play", "transport.stop", "history.undo", "history.redo" };
+                          juce::StringArray ops { "api.describe", "status", "changes", "session.inspect", "device.state", "project.read", "project.edit", "pattern.create", "pattern.clone", "pattern.set", "pattern.notes", "plugin.inspect", "effect.catalog", "instrument.catalog", "playlist.inspect", "tempo.set", "mixer.set", "channel.set", "channel.create", "instrument.replace", "pattern.replace_notes", "plugin.parameters_set", "effect.load", "effect.remove", "playlist.edit", "transport.play", "transport.stop", "history.undo", "history.redo", audiolevels::operationName };
                           if (extensionHandler())
                               ops.addArray (extensionOperations()); // (round 190np: --demo)
                           return ops;
@@ -411,6 +563,7 @@ struct RemoteControl::Impl final : juce::Thread
         juce::var args, response;
         juce::WaitableEvent finished;
         std::atomic<bool> cancelled { false };
+        std::shared_ptr<MeasureJob> job; // audio.measure: prepared on the message thread, rendered on this one
     };
 
     Impl (AudioEngine& engine, std::function<juce::String()> name, std::function<juce::String()> path, juce::File file)
@@ -476,6 +629,8 @@ struct RemoteControl::Impl final : juce::Thread
         auto work = std::make_shared<Work>();
         work->op = input["op"].toString();
         work->args = input["args"];
+        if (work->op == audiolevels::operationName)
+            return measureRequest (work); // (a long render must not run on the message thread)
         const std::weak_ptr<State> weak = state;
         if (! juce::MessageManager::callAsync ([weak, work] {
             const auto shared = weak.lock();
@@ -521,6 +676,117 @@ struct RemoteControl::Impl final : juce::Thread
         return failure (readOnly ? "LYNX read timed out; retry after checking the application"
                                 : "LYNX did not answer in time; the change may have run. Inspect the session before retrying",
                         readOnly ? "failed" : "uncertain", ! readOnly);
+    }
+
+    // audio.measure: prepared on the message thread (the gates, the arguments, the snapshot and the private engine),
+    // rendered here on this Remote Control thread in one shared pass, answered from the readings. Read-only for the
+    // timeout handling (the same 60-second long-operation deadline); the live project, its history and its revision
+    // are not touched, and no file, tail, normalization, dither or mastering is involved.
+    juce::var measureRequest (const std::shared_ptr<Work>& work)
+    {
+        const std::weak_ptr<State> weak = state;
+        auto prepared = std::make_shared<juce::WaitableEvent>();
+        if (! juce::MessageManager::callAsync ([weak, work, prepared] {
+                const auto owner = weak.lock();
+                if (owner == nullptr || ! owner->active || work->cancelled.load())
+                    return;
+                try
+                {
+                    work->job = owner->prepareMeasure (work->args);
+                }
+                catch (const RemoteError& e) { work->response = failure (e.what(), e.code, e.uncertain); }
+                catch (const std::exception& e) { work->response = failure (e.what()); }
+                catch (...) { work->response = failure ("Control operation failed"); }
+                prepared->signal();
+            }))
+            return failure ("The LYNX message loop is unavailable");
+
+        const auto deadline = juce::Time::getMillisecondCounterHiRes() + 60000.0;
+        auto ready = false;
+        while (state->active && ! threadShouldExit() && juce::Time::getMillisecondCounterHiRes() < deadline)
+            if (prepared->wait (50)) { ready = true; break; }
+        if (! ready)
+        {
+            work->cancelled = true;
+            return failure ("LYNX read timed out; retry after checking the application", "failed");
+        }
+        if (! work->response.isVoid())
+            return work->response; // refused before the render (busy, or the arguments)
+        if (work->job == nullptr || work->job->engine == nullptr)
+        {
+            work->cancelled = true;
+            return failure (audiolevels::failureMessage, "failed");
+        }
+
+        // stop and close cancel the render safely: the blocks end as soon as the work or the thread is asked to stop
+        const auto stopped = [this, weak, work] {
+            const auto owner = weak.lock();
+            return owner == nullptr || ! owner->active || work->cancelled.load() || threadShouldExit();
+        };
+        auto& job = *work->job;
+        MeasureConsumer consumer (*job.engine, job, stopped);
+        AudioEngine::RenderOptions render;
+        render.seconds = (double) job.musicFrames / job.sampleRate;
+        render.sampleRate = job.sampleRate;
+        render.tailSeconds = 0.0;
+        render.trimPdc = true;                 // the delay compensation's trim
+        render.exactSamples = job.musicFrames; // the exact sample length after the trim
+        render.keepOvers = true;               // unclamped floating-point samples
+        render.shared = &consumer;
+        render.progress = [&consumer] (double) { return ! consumer.stopped (); };
+        const auto rendered = job.engine->renderOffline (render);
+        job.engine->setRenderTaps (nullptr);
+
+        // the transport check is repeated: a measurement of a song that started playing is not the current one
+        if (state->engine.getTransport().playing.load() || state->engine.isRecording())
+        {
+            work->job.reset();
+            return failure (audiolevels::busyMessage, "busy");
+        }
+        if (rendered < 0.0f || stopped ())
+        {
+            work->job.reset();
+            return failure (audiolevels::failureMessage, "failed");
+        }
+
+        auto reading = [] (const audiolevels::Reading& r) {
+            return object ({ { "peakDbfs", r.peakDbfs }, { "clippedSamples", (juce::int64) r.clippedSamples },
+                             { "integratedLufs", r.integratedLufs } });
+        };
+        juce::Array<juce::var> tracks;
+        for (std::size_t k = 0; k < job.tracks.size(); ++k)
+        {
+            auto entry = reading (consumer.meters[k + 1]->reading());
+            entry.getDynamicObject()->setProperty ("index", (int) job.tracks[k]);
+            entry.getDynamicObject()->setProperty ("name", text (job.names[k]));
+            tracks.add (entry);
+        }
+        auto result = object ({ { "fromTick", (juce::int64) job.range.from }, { "toTick", (juce::int64) job.range.to },
+                                { "wholeSong", job.range.wholeSong }, { "sampleRate", job.sampleRate },
+                                { "master", reading (consumer.meters.front()->reading()) }, { "tracks", tracks } });
+
+        // the normal envelope (projectId, controlEpoch, revision), added on the message thread like every operation's
+        if (! juce::MessageManager::callAsync ([weak, work, result] {
+                const auto owner = weak.lock();
+                if (owner == nullptr || ! owner->active || work->cancelled.load())
+                    return;
+                owner->observe (work->op);
+                auto* properties = result.getDynamicObject();
+                properties->setProperty ("revision", (juce::int64) owner->engine.getSongStamp());
+                properties->setProperty ("projectId", text (owner->engine.getSong().projectId));
+                properties->setProperty ("controlEpoch", owner->controlEpoch);
+                work->response = success (std::move (result));
+                work->finished.signal();
+            }))
+        {
+            work->job.reset();
+            return failure ("The LYNX message loop is unavailable");
+        }
+        while (state->active && ! threadShouldExit() && juce::Time::getMillisecondCounterHiRes() < deadline)
+            if (work->finished.wait (50))
+                return work->response;
+        work->cancelled = true;
+        return failure ("LYNX read timed out; retry after checking the application", "failed");
     }
 
     bool readLine (juce::StreamingSocket& socket, std::string& pending, std::string& line,

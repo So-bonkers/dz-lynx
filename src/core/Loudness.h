@@ -329,6 +329,10 @@ public:
         hop = std::max (1, (int) std::lround (sr * 0.1));
         reset();
     }
+    // off (a caller that reports no dBTP): the true-peak interpolation filters are skipped; the K-weighting, the
+    // integrated loudness and the sample peak run as before, and truePeakDb() then equals samplePeakDb().
+    // On by default.
+    void setTruePeakEnabled (bool on) noexcept { truePeakEnabled = on; }
     void reset() noexcept
     {
         for (int c = 0; c < 2; ++c) { shelf[c].clear(); highPass[c].clear(); tp[c].clear(); }
@@ -347,7 +351,9 @@ public:
             const double xl = l[i], xr = r[i];
             const double kl = highPass[0].run (shelf[0].run (xl)), kr = highPass[1].run (shelf[1].run (xr));
             acc += kl * kl + kr * kr;
-            const double t = std::max (tp[0].push (xl, blockTruePeak), tp[1].push (xr, blockTruePeak));
+            // (true peak off: the interpolation filters are skipped, so truePeakMax stays 0 and truePeakDb()
+            // reports the sample peak)
+            const double t = truePeakEnabled ? std::max (tp[0].push (xl, blockTruePeak), tp[1].push (xr, blockTruePeak)) : 0.0;
             blockTruePeak = std::max (blockTruePeak, t);
             blockSamplePeak = std::max (blockSamplePeak, std::max (std::abs (xl), std::abs (xr)));
             if (++accN >= hop) endHop();
@@ -372,6 +378,8 @@ public:
     // (as if silence followed) without touching the loudness. For offline measurements; a live meter never needs it.
     void flushTruePeak() noexcept
     {
+        if (! truePeakEnabled)
+            return;
         for (int i = 0; i <= TruePeak::delay; ++i)
             blockTruePeak = std::max (blockTruePeak, std::max (tp[0].push (0.0), tp[1].push (0.0)));
         truePeakMax = std::max (truePeakMax, blockTruePeak);
@@ -414,5 +422,6 @@ private:
     Histogram integrated, shortTerm;
     double momentaryLufs = silence, shortTermLufs = silence;
     double truePeakMax = 0.0, samplePeakMax = 0.0, blockTruePeak = 0.0, blockSamplePeak = 0.0;
+    bool truePeakEnabled = true;
 };
 } // namespace lynx::loudness

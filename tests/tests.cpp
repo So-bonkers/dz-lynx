@@ -18715,4 +18715,5 @@ TEST (toolbar_text_contrast_on_mid_and_extreme_backgrounds)
             CHECK (contrastRatio (readableTextOn (text, background), background) >= textContrastFloor - 1.0e-9);
 }
 #include "RemoteInstrumentParamsTests.inc" // WP-2040: built-in instrument settings in the Remote API
+#include "AudioLevelsTests.inc" // WP-2046: audio-level measurement (core/AudioLevels.h), the true-peak switch and the render song
 #include "AppIdentityTests.inc"

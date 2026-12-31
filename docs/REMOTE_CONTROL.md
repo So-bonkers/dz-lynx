@@ -153,6 +153,63 @@ start (960 per quarter note) and must rise, pitch is in cents in `-4800..4800`
 (added to `finePitch`), timbre (the MPE slide, CC 74; 0.5 = 64) and pressure are
 in `0..1`, at most 4096 points per lane. Values are linear between points.
 
+## Measure audio levels
+
+`audio.measure` reports the sample peak, the clipped channel samples and the
+BS.1770 gated integrated loudness of a render of the project — for deciding whether
+a mix clips or is loud enough for export — without starting playback. It is
+read-only: it needs no `expectedProjectId`, `expectedEpoch` or `expectedRevision`,
+changes neither the project nor its history, and writes no file; no tail,
+normalization, dither or mastering is applied. `api.describe` lists `audio.measure`
+among its operations.
+
+Arguments, all optional: `fromTick` and `toTick`, integral JSON numbers from 0
+through 9007199254740991, supplied together or not at all. With neither, the whole
+song is measured (`fromTick = 0`, `toTick = song length`, `wholeSong = true`). An
+explicit range is half-open, `[fromTick, toTick)`, and valid only when
+`0 <= fromTick < toTick <= song length`.
+
+The result contains `fromTick`, `toTick`, `wholeSong`, `sampleRate`, `master` and
+`tracks`, plus the usual identity/revision envelope. `master` and every track entry
+contain `peakDbfs`, `clippedSamples` and `integratedLufs`:
+
+- `peakDbfs` is `20 * log10(peak)`, `peak` the largest absolute sample over both
+  channels; a peak of `0.000001` or less is reported as `-120`.
+- `clippedSamples` counts each channel sample whose absolute value is at least
+  `1.0`, including exactly `-1` and `+1` and values beyond full scale; left and
+  right samples at one instant count separately.
+- `integratedLufs` is the BS.1770 gated integrated loudness, reported as `-120`
+  until a gated 400 ms block is available. The true-peak estimator is not run and
+  no dBTP value is returned.
+
+`tracks` contains every mixer entry after index 0, in ascending index order,
+including silent and unused tracks; each entry also contains its `index` and
+current UTF-8 `name`. Index 0 is the Master and is not repeated in `tracks`. Each
+call starts with a fresh meter, so repeated calls do not share measurements.
+
+Measurement requires playback and recording stopped: with either active the
+operation refuses with `busy` and "Stop playback and recording before measuring
+audio levels", and the same check is repeated after rendering — if the transport
+became active during the render the result is discarded and that busy error
+returned. While a project is opening it refuses with `busy` and "A project is
+opening; try again once it has loaded". Bad range arguments are refused with
+`invalid` and no measurements: "fromTick and toTick must be supplied together",
+the per-field "must be a number / an integer / is outside its allowed range"
+messages, or "fromTick and toTick must satisfy 0 <= fromTick < toTick <= song
+length". A render or cancellation failure returns `failed` and "Could not measure
+audio levels; the project was not changed"; no partial result is returned.
+
+The measurement renders a copy of the song prepared exactly as an export prepares
+its file (delay-compensation trimming, exact sample lengths, unclamped
+floating-point samples), in one render pass of a private engine — the live
+project's plugin instances are never borrowed and the live project, its history
+and its revision are unchanged. Bus `0` of that pass is the finished Master,
+measured from the graph's raw output; every positive bus is the `post-fader insert
+tap` signal of that mixer track, measured in the same pass, silent and unused
+tracks included. Rendering runs on the Remote Control thread, not on the
+application's message thread; the operation uses the standard 60-second
+long-operation deadline.
+
 ## Typed pattern operations
 
 The `patterns` capability advertises `pattern.create`, `pattern.clone` and
