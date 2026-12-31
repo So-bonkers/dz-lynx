@@ -188,24 +188,24 @@ current UTF-8 `name`. Index 0 is the Master and is not repeated in `tracks`. Eac
 call starts with a fresh meter, so repeated calls do not share measurements.
 
 Measurement requires playback and recording stopped: with either active the
-operation refuses with `busy` and "Stop playback and recording before measuring
-audio levels", and the same check is repeated after rendering — if the transport
+operation refuses with `busy` and
+"Stop playback and recording before measuring audio levels", and the same check is repeated after rendering — if the transport
 became active during the render the result is discarded and that busy error
 returned. While a project is opening it refuses with `busy` and "A project is
 opening; try again once it has loaded". Bad range arguments are refused with
 `invalid` and no measurements: "fromTick and toTick must be supplied together",
 the per-field "must be a number / an integer / is outside its allowed range"
-messages, or "fromTick and toTick must satisfy 0 <= fromTick < toTick <= song
-length". A render or cancellation failure returns `failed` and "Could not measure
-audio levels; the project was not changed"; no partial result is returned.
+messages, or
+"fromTick and toTick must satisfy 0 <= fromTick < toTick <= song length". A render or cancellation failure returns `failed` and
+"Could not measure audio levels; the project was not changed"; no partial result is returned.
 
 The measurement renders a copy of the song prepared exactly as an export prepares
 its file (delay-compensation trimming, exact sample lengths, unclamped
 floating-point samples), in one render pass of a private engine — the live
 project's plugin instances are never borrowed and the live project, its history
 and its revision are unchanged. Bus `0` of that pass is the finished Master,
-measured from the graph's raw output; every positive bus is the `post-fader insert
-tap` signal of that mixer track, measured in the same pass, silent and unused
+measured from the graph's raw output; every positive bus is the
+`post-fader insert tap` signal of that mixer track, measured in the same pass, silent and unused
 tracks included. Rendering runs on the Remote Control thread, not on the
 application's message thread; the operation uses the standard 60-second
 long-operation deadline.
