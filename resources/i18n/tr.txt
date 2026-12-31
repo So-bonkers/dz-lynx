@@ -1064,6 +1064,7 @@ countries: tr
 "Pattern position" = "Pattern konumu"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] çalma imlecini taşımak için tık veya sürükle  [Wheel] bir ölçü  [Alt] snap yok"
 "Bar {0} of {1}" = "Ölçü {0}/{1}"
+"{0} of {1}" = "{0}/{1}"
 "MIN : SEC : CS" = "DK : SN : SALİSE"
 "Time: minutes : seconds : hundredths" = "Zaman: dakika : saniye : salise"
 "Time: bar : beat : step" = "Zaman: ölçü : vuruş : step"

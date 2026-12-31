@@ -244,6 +244,8 @@ void MainComponent::placeSkinHeaderTools()
     workspace.setHeaderExtras (Panel::playlist, skinPlaylistTools.get(),
                                fill (*skinPlaylistTools, { { &punchButton, 22 }, { &tapTempoButton, 22 }, { &audioEditorButton, 22 }, { nullptr, captionWidth },
                                                            { &snapToggleButton, 22 }, { &gridBox, 140 } }, snapCaption));
+    workspace.setTitleAccessory (Panel::channelRack, &rackTitleTools, drawnRackTitleToolsWidth);
+    rackTitleTools.resized();
     workspace.setHeaderExtras (Panel::channelRack, skinRackTools.get(),
                                fill (*skinRackTools, { { &newPatternButton, 22 }, { &patternMenuButton, 22 } }, {}));
     workspace.setHeaderExtras (Panel::pianoRoll, skinRollTools.get(),
@@ -259,6 +261,8 @@ void MainComponent::leaveSkinToolbar()
     skinToStartButton.setVisible (false);
     skinSettingsButton.setVisible (false);
     skinGenerate->setVisible (false);
+    workspace.setTitleAccessory (Panel::channelRack, &rackTitleTools, rackTitleToolsWidth);
+    rackTitleTools.resized();
     for (const auto panel : { Panel::playlist, Panel::channelRack, Panel::pianoRoll })
         workspace.setHeaderExtras (panel, nullptr, 0);
     for (auto* c : std::initializer_list<juce::Component*> { &punchButton, &blendButton, &recordMenuButton, &tapTempoButton, &audioEditorButton,

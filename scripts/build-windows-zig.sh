@@ -321,7 +321,7 @@ APP_SOURCES+=(src/core/PluginSubstitutes.cpp)
 APP_SOURCES+=(src/core/ThemePalette.cpp src/ui/ThemeSettings.cpp src/ui/ColourPicker.cpp src/ui/TrackIcons.cpp)
 # drawn themes (Ajrakh); their fonts and icons as CMake's juce_add_binary_data embeds them
 python3 -I scripts/make_skin_data.py "$OUT/shim" || exit 1
-APP_SOURCES+=(src/core/ThemeSkin.cpp src/ui/skin/Skin.cpp src/ui/skin/AjrakhSkin.cpp src/ui/skin/SkinWidgets.cpp src/ui/skin/SkinPlaylist.cpp "$OUT/shim/LynxSkinData.cpp")
+APP_SOURCES+=(src/core/ThemeSkin.cpp src/ui/skin/Skin.cpp src/ui/skin/AjrakhSkin.cpp src/ui/skin/SkinWidgets.cpp src/ui/skin/SkinPlaylist.cpp src/ui/skin/SkinRack.cpp "$OUT/shim/LynxSkinData.cpp")
 # Loop Starter, local (round 168b)
 APP_SOURCES+=(src/core/LoopStarter.cpp src/ui/LoopStarterWindow.cpp)
 APP_SOURCES+=(src/core/SimpleTracks.cpp src/core/SimplePads.cpp src/core/SimpleSteps.cpp src/core/KeyFollow.cpp src/core/LoopAnalysis.cpp src/ui/SimpleWorkflow.cpp src/ui/FinishDock.cpp) # Simple workflow (rounds 184a, 189k)

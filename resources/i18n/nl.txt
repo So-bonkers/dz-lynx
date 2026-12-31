@@ -1064,6 +1064,7 @@ countries: nl be
 "Pattern position" = "Patternpositie"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] klikken of slepen om de afspeelkop te verplaatsen  [Wheel] één maat  [Alt] geen snap"
 "Bar {0} of {1}" = "Maat {0} van {1}"
+"{0} of {1}" = "{0} van {1}"
 "MIN : SEC : CS" = "MIN : SEC : CS"
 "Time: minutes : seconds : hundredths" = "Tijd: minuten : seconden : honderdsten"
 "Time: bar : beat : step" = "Tijd: maat : tel : step"

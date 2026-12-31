@@ -962,7 +962,10 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     swingSlider.setValue (engine.getSong().swing, juce::dontSendNotification);
     swingSlider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + "%"; };
     swingSlider.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue() / 100.0; };
-    swingSlider.onValueChange = [this] { engine.editSong ([v = (float) swingSlider.getValue()] (Song& s) { s.swing = v; }); };
+    swingSlider.onValueChange = [this] {
+        engine.editSong ([v = (float) swingSlider.getValue()] (Song& s) { s.swing = v; });
+        rackTitleTools.repaint();
+    };
     // Issue #479 (round 190yr): FL's swing moves only the notes on the off-beat 1/16 steps, of channels whose Swing mix is
     // above 0. When the knob is let go and none of the patterns has such a note, the hint bar says why nothing changed
     swingSlider.onDragEnd = [this] {
@@ -1210,6 +1213,25 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
             auto box = r.removeFromLeft (width);
             c.setBounds (fixedHeight ? box : box.reduced (0, dy));
         };
+        rackTitleTools.swingCaption = {};
+        if (skin::active() != nullptr) // the mock-up's row; the filter, looping and Loop Starter are in the rack's menu
+        {
+            for (juce::Component* c : { (juce::Component*) &rackFilterBox, (juce::Component*) &rackNameGrip, (juce::Component*) &rackLoopButton,
+                                        (juce::Component*) &rackLoopStarterButton, (juce::Component*) &rackFollowButton })
+                c->setVisible (false);
+            place (rackPatternSelector, 104, 0, 3);
+            place (swingSlider, 26, 4, 0, true);
+            if (r.getWidth() >= 60)
+            {
+                r.removeFromLeft (4);
+                rackTitleTools.swingCaption = r.removeFromLeft (56);
+            }
+            place (rackGraphButton, 24, 4, 3);
+            place (rackLengthBox, rackLengthBoxWidth, 4, 3);
+            place (rackPianoRollButton, 24, 4, 3);
+            rackTitleTools.repaint();
+            return;
+        }
         place (rackPatternSelector, rackPatternSelectorWidth, 0, 3);
         place (rackFilterBox, rackFilterBoxWidth, 6, 3);
         place (rackNameGrip, ui::RackNameGrip::width, 4, 3); // (round 190zg-b, rack-0183: FL's splitter, after the filter box)
@@ -1222,7 +1244,9 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
         place (rackLoopButton, 24, 4, 3);
         place (rackLoopStarterButton, 24, 4, 3);
     };
-    workspace.setTitleAccessory (Panel::channelRack, &rackTitleTools, rackTitleToolsWidth);
+    rackTitleTools.swing = &swingSlider;
+    workspace.setTitleAccessory (Panel::channelRack, &rackTitleTools,
+                                 skin::active() != nullptr ? drawnRackTitleToolsWidth : rackTitleToolsWidth);
     // FL's "Mixer layout" (issue #52), after LYNX's S / M chips (round 190qh)
     workspace.setTitleAccessory (Panel::mixer, &mixer.getTitleTools(), MixerTitleTools::width);
     mixer.getStripsForSnapshot().onLayoutChanged = [this] {
@@ -7930,6 +7954,13 @@ void MainComponent::addPanelMenuItems (Panel panel, juce::PopupMenu& menu)
                 align.addItem (juce::PopupMenu::Item (tr ("Center")).setTicked (! ChannelRackComponent::nameAlignLeft).setAction ([set] { set (false); }));
                 menu.addSubMenu (tr ("Channel name alignment"), align);
             }
+            if (skin::active() != nullptr) // (these have no place on the drawn theme's rack header)
+            {
+                menu.addItem (tr ("Channel filter group"), [this] { rack.showFilterMenu (&rackTitleTools); });
+                menu.addItem (tr ("Channel looping"), [this] { rack.showLoopMenu (&rackTitleTools); });
+                menu.addItem (tr ("Loop Starter"), [this] { loopstarterui::open (engine); });
+                menu.addItem (tr ("Follow the playhead"), true, rackFollowButton.getToggleState(), [this] { runAction ("rack.follow"); });
+            }
             // FL 2026's next item but one (round 190zg-b, rack-0117; capture fl28c.png: after "Colorful channel controls",
             // before "Mute removed steps"; off by default)
             menu.addItem (tr ("Focus selected channel on playback"), true, ChannelRackComponent::focusOnPlayback, [this] {
@@ -9747,11 +9778,20 @@ void MainComponent::refreshToolbar()
     else
         patternBox.setText (lynx::utf8text::toJuce (song.activePattern().name), juce::dontSendNotification);
     swingSlider.setValue (song.swing, juce::dontSendNotification);
+    rackTitleTools.repaint();
     tempoDisplay.repaint();
     refreshModeButton();
 
     refreshRackPatternSelector();
     refreshRackLengthBox();
+}
+
+void MainComponent::RackTitleTools::paint (juce::Graphics& g)
+{
+    if (const auto* s = skin::active(); s != nullptr && swing != nullptr && ! swingCaption.isEmpty())
+        s->text (g, tr ("Swing: {0}%", { juce::String (juce::roundToInt (swing->getValue() * 100.0)) }), (float) swingCaption.getX(),
+                 (float) swingCaption.getCentreY() + 4.5f, skin::Skin::colour (s->col().headT2),
+                 { 12.0f, 500, skin::Face::ui, skin::Align::left, (float) swingCaption.getWidth() });
 }
 
 void MainComponent::refreshRackPatternSelector()

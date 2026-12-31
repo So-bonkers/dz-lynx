@@ -31,7 +31,7 @@
 
         {
             // (the Channel rack keeps FL's 30 px row pitch in both looks: the Soft plates are drawn slimmer inside it)
-            static_assert (ChannelRackComponent::rowHeight == 30);
+            jassert (ChannelRackComponent::rowHeight == 30); // (LYNX's own look)
             auto soft = start;
             soft.soft = true;
             themeui::apply (soft, false);

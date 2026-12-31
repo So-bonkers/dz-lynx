@@ -55,6 +55,14 @@ struct TopBarLayout
     juce::Rectangle<int> generate; // "Generate music" (greyed until there is a generator)
 };
 
+// The channel rack's sizes under a drawn theme (the mock-up's rack())
+struct RackMetrics
+{
+    int rowHeight = 21, stepWidth = 20;
+    int muteWidth = 26, knobWidth = 25, routeWidth = 28, selectWidth = 2, nameWidth = 104;
+    int top = 16, foot = 18; // the beat numbers above the rows; the add-channel line under them
+};
+
 class Skin
 {
 public:
@@ -128,6 +136,17 @@ public:
     virtual void paintTrackName (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name, bool muted) const;
     // two level wells, `left` and `right` 0..1
     virtual void paintTrackMeter (juce::Graphics& g, juce::Rectangle<float> r, float left, float right) const;
+
+    // --- channel rack (ui/skin/SkinRack.cpp) ----------------------------------------------------
+    virtual RackMetrics rackMetrics() const { return {}; }
+    virtual void paintRackName (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour channel, const juce::String& name, bool selected,
+                                bool muted) const;
+    virtual void paintRackMotif (juce::Graphics& g, juce::Point<float> at, juce::Colour ink) const; // the channel's mark
+    virtual void paintRackLamp (juce::Graphics& g, juce::Point<float> at, bool on) const;           // the mute light
+    virtual void paintRackStep (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour channel, bool on, bool secondGroup) const;
+    virtual void paintRackBeats (juce::Graphics& g, float x, float y, int steps, float stepWidth, float cellWidth, int playing) const;
+    virtual void paintRackNotesBox (juce::Graphics& g, juce::Rectangle<float> r) const;
+    virtual void paintRackAddBox (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& label, bool hovered) const;
 
 private:
     const themes::SkinData& skinData;

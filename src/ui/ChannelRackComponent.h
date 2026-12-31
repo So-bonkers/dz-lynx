@@ -287,10 +287,10 @@ public:
 
     // (round 190qw: FL's pitch in the Soft look too, whose plates and steps are drawn slimmer inside it: a variable row
     // height cost +1 % instructions on the rack's playhead-column frames, over the paint gate)
-    static constexpr int rowHeight = 30;
-    static constexpr int muteWidth = 26;
-    static constexpr int knobWidth = 28;
-    static constexpr int routeWidth = 30;
+    static inline int rowHeight = 30; // (a drawn theme's own, applySkinMetrics)
+    static inline int muteWidth = 26;
+    static inline int knobWidth = 28;
+    static inline int routeWidth = 30;
     // FL's Options › "Channel button width" (round 190mk, DE-39; capture 190mk A2.1): 100 / 200 / 300 / 400 %, Custom (a
     // percentage), Size to fit (0 here). FL's button is 80 px at 100 % and 332 px at 400 % (+84 px per 100 %); LYNX's 150 px
     // button grows in the same proportion. Saved ("rackButtonWidth")
@@ -300,8 +300,11 @@ public:
     static constexpr int minButtonPercent = 92, maxButtonPercent = 412;
     static int widthForPercent (int percent) noexcept { return juce::roundToInt (150.0 * (1.0 + 1.05 * (juce::jlimit (minButtonPercent, maxButtonPercent, percent) / 100.0 - 1.0))); }
     void setButtonWidth (int percent); // 0 = size to fit the longest name
-    static constexpr int selectWidth = 12;
-    static constexpr int stepWidth = 18; // (round 190io, FM-11: FL's keycap pitch is 16, LYNX 18; was 22)
+    static inline int selectWidth = 12;
+    static inline int stepWidth = 18; // (round 190io, FM-11: FL's keycap pitch is 16, LYNX 18; was 22)
+    void applySkinMetrics(); // a drawn theme's sizes, or LYNX's own again
+    int topInset = 4, footHeight = 30;
+    void lookAndFeelChanged() override;
     void openChannelPluginWindow (int channel) { openPluginWindow (channel); } // (round 190oa: a project's windows reopened)
 
 private:

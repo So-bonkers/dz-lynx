@@ -82,6 +82,48 @@ public:
         g.fillPath (star (at.x, at.y, 4.2f));
     }
 
+    void paintRackMotif (juce::Graphics& g, juce::Point<float> at, juce::Colour ink) const override
+    {
+        g.setColour (ink);
+        g.fillPath (star (at.x, at.y, 5.6f));
+    }
+
+    void paintRackLamp (juce::Graphics& g, juce::Point<float> at, bool on) const override
+    {
+        const auto shape = star (at.x, at.y, 5.4f);
+        g.setColour (colour (on ? col().led : col().ledOff));
+        g.fillPath (shape);
+        g.setColour (colour (col().field));
+        g.strokePath (shape, juce::PathStrokeType (1.0f));
+        if (on)
+        {
+            g.setColour (juce::Colour (0xffb5491c));
+            dot (g, at, 1.6f);
+        }
+    }
+
+    // a lit step is a printed block: a star in a star. Pale channels (the kit) print in blue, the others in madder
+    void paintRackStep (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour channel, bool on, bool secondGroup) const override
+    {
+        const auto c = r.getCentre();
+        if (on)
+        {
+            const auto pale = channel.getPerceivedBrightness() > 0.82f;
+            const auto q = juce::jmin (r.getWidth(), r.getHeight()) * 0.5f;
+            g.setColour (colour (col().text));
+            g.fillRect (r);
+            g.setColour (pale ? juce::Colour (0xff1a2c5c) : colour (col().head));
+            g.fillPath (star (c.x, c.y, q - 1.2f));
+            g.setColour (colour (pale ? col().acc : col().text));
+            g.fillPath (star (c.x, c.y, q * 0.4f));
+            return;
+        }
+        g.setColour (colour (secondGroup ? col().step2 : col().step1));
+        g.fillRect (r);
+        g.setColour (juce::Colour (secondGroup ? 0xffa0566a : 0xff5f7cc0));
+        dot (g, c, 1.6f);
+    }
+
     // the printed border band under the top bar: 18 px high, a motif every 28 px
     void paintBand (juce::Graphics& g, juce::Rectangle<int> area) const
     {

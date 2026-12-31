@@ -1066,6 +1066,7 @@ countries: kr
 "Pattern position" = "패턴 위치"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] 클릭 또는 드래그로 재생 헤드 이동  [Wheel] 1마디  [Alt] 스냅 없음"
 "Bar {0} of {1}" = "{0} / {1}마디"
+"{0} of {1}" = "{0} / {1}"
 "MIN : SEC : CS" = "분 : 초 : CS"
 "Time: minutes : seconds : hundredths" = "시간: 분 : 초 : 1/100초"
 "Time: bar : beat : step" = "시간: 마디 : 박 : 스텝"

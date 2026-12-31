@@ -1424,7 +1424,10 @@ private:
     struct RackTitleTools final : public juce::Component
     {
         std::function<void()> layout;
+        juce::Slider* swing = nullptr; // a drawn theme writes its value beside the knob
+        juce::Rectangle<int> swingCaption;
         void resized() override { if (layout) layout(); }
+        void paint (juce::Graphics& g) override;
     };
     RackTitleTools rackTitleTools;
     ui::RackNameGrip rackNameGrip { rack, [this] { saveUiSettings(); } }; // round 190zg-b (rack-0183): FL's splitter after the filter box
@@ -1437,6 +1440,7 @@ private:
     static constexpr int rackPatternSelectorWidth = 132;
     static constexpr int rackLengthBoxWidth = 40;
     static constexpr int rackFilterBoxWidth = 108;
+    static constexpr int drawnRackTitleToolsWidth = 104 + 4 + 26 + 4 + 56 + 4 + 24 + 4 + 40 + 4 + 24;
     static constexpr int rackTitleToolsWidth = rackPatternSelectorWidth + 6 + rackFilterBoxWidth + 4 + ui::RackNameGrip::width + 4 + 26 + 4 + rackLengthBoxWidth + 4 + 24 + 4 + 24 + 4 + 24 + 4 + 24 + 4 + 24;
     // one icon per workspace panel (F5..F9): click toggles, right-click shows it maximized
     std::array<IconButton, workspace::panelCount> panelButtons { IconButton { "playlistPanel", Icon::playlist },

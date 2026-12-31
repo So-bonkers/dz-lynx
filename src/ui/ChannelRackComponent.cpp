@@ -70,6 +70,7 @@
 
 #include "ui/PluginWindow.h"
 #include "ui/Theme.h"
+#include "ui/skin/Skin.h"
 #include "ui/AudioEditor.h"
 #include "ui/AutoSamplerDialog.h"
 #include "core/RackOps.h"
@@ -461,8 +462,32 @@ void ChannelRackComponent::groupSelected()
                              true);
 }
 
+// A drawn theme's sizes (the mock-up's rack), LYNX's own otherwise. A button width the user chose stays.
+void ChannelRackComponent::applySkinMetrics()
+{
+    const auto* s = skin::active();
+    const auto m = s != nullptr ? s->rackMetrics() : skin::RackMetrics { 30, 18, 26, 28, 30, 12, 150, 0, 0 };
+    rowHeight = m.rowHeight;
+    stepWidth = m.stepWidth;
+    muteWidth = m.muteWidth;
+    knobWidth = m.knobWidth;
+    routeWidth = m.routeWidth;
+    selectWidth = m.selectWidth;
+    if (buttonWidthPercent == 100)
+        nameWidth = m.nameWidth;
+    topInset = s != nullptr ? m.top : 4;
+    footHeight = s != nullptr ? m.foot : rowHeight;
+}
+
+void ChannelRackComponent::lookAndFeelChanged()
+{
+    updateSize();
+    repaint();
+}
+
 void ChannelRackComponent::updateSize()
 {
+    applySkinMetrics();
     refreshZipLayout(); // (round 190mk: zipped channels' strips)
     refreshAutomationRows(); // (round 190oo, PAT-7: the automation clip rows, after the strips they keep whole)
     const auto rows = shownCount() + 1; // +1 = "add channel" row
@@ -472,8 +497,9 @@ void ChannelRackComponent::updateSize()
     const auto loopColumn = sideColumnsWidth(); // (FL's advanced looping controls at the right; round 190y6: the step-length column)
     if (const auto* holder = getParentComponent())
         ghostSteps = juce::jmax (0, (holder->getWidth() - gridLeft() - 8 - loopColumn) / stepWidth - numSteps());
-    setSize (gridLeft() + shownSteps() * stepWidth + 8 + loopColumn,
-             (zipLayout.top.empty() ? rows * rowHeight : zipLayout.total) + (int) autoRows.size() * rowHeight + 8 + (graphRow() >= 0 ? laneHeight : 0));
+    setSize (gridLeft() + shownSteps() * stepWidth + (skin::active() != nullptr ? 0 : 8) + loopColumn,
+             (zipLayout.top.empty() ? (rows - 1) * rowHeight + footHeight : zipLayout.total) + (int) autoRows.size() * rowHeight + 2 * juce::jmin (topInset, 4)
+                 + (topInset - juce::jmin (topInset, 4)) + (graphRow() >= 0 ? laneHeight : 0));
     syncA11yRows(); // (round 190zg-b: only with a screen reader)
 }
 
@@ -624,7 +650,7 @@ int ChannelRackComponent::baseRowY (int row) const
     const auto offset = lane >= 0 && row > lane ? laneHeight : 0;
     if (const auto count = (int) zipLayout.top.size() - 1; count >= 0 && row >= 0) // (round 190mk: zipped strips)
         return (row <= count ? zipLayout.top[(std::size_t) row] : zipLayout.top[(std::size_t) count] + (row - count) * rowHeight) + offset;
-    return 4 + visibleIndex (row) * rowHeight + offset;
+    return topInset + visibleIndex (row) * rowHeight + offset;
 }
 
 int ChannelRackComponent::rowAtY (int y) const
@@ -692,6 +718,8 @@ juce::Rectangle<int> ChannelRackComponent::rowBounds (int row) const
 juce::Rectangle<int> ChannelRackComponent::stepBounds (int row, int step) const
 {
     // FL's step keycaps (round 190io, FM-11): 15 x 20 at an 18 px pitch (FL: 13 x 20 at 16; a bit wider for the mouse)
+    if (skin::active() != nullptr)
+        return { gridLeft() + step * stepWidth, rowY (row) + 2, stepWidth - 2, rowHeight - 5 };
     return { gridLeft() + step * stepWidth + 1, rowY (row) + 5, stepWidth - 3, rowHeight - 10 };
 }
 
@@ -1349,6 +1377,8 @@ void ChannelRackComponent::paint (juce::Graphics& g)
     const juce::ScopedValueSetter<int> graphOnce (paintGraphRow, graphRow()); // (round 190sz: read once per paint)
     using namespace theme::colour;
     g.fillAll (bg2);
+    const auto* drawn = skin::active();
+    const auto rowLift = drawn != nullptr ? skin::Skin::colour (drawn->col().selRow) : bg3;
 
     const auto& song = engine.getSong();
 
@@ -1398,11 +1428,11 @@ void ChannelRackComponent::paint (juce::Graphics& g)
 
         if (selected) // selected rows are subtly lifted
         {
-            g.setColour (bg3);
-            g.fillRect (0, y + 1, getWidth(), rowHeight - 2);
+            g.setColour (rowLift);
+            g.fillRect (0, y + (drawn != nullptr ? 0 : 1), getWidth(), rowHeight - (drawn != nullptr ? 0 : 2));
         }
 
-        if (column) // LYNX: the playing column, soft, under the step buttons (their colours and groups stay readable)
+        if (column && drawn == nullptr) // LYNX: the playing column, soft, under the step buttons (their colours and groups stay readable)
         {
             g.setColour (playhead.withAlpha (0.2f));
             g.fillRect (gridLeft() + playheadStep * stepWidth - 1, y, stepWidth, rowHeight);
@@ -1443,7 +1473,7 @@ void ChannelRackComponent::paint (juce::Graphics& g)
         // round 190io: the idle keycaps (and the faint steps past the pattern's end) come eight at a time from one tile;
         // the steps that differ (lit, hovered, playing, loop repeats) are drawn over them one by one below
         const auto idleLimit = loopSteps > 0 ? juce::jmin (loopSteps, realSteps) : realSteps;
-        const auto stripsFit = stepGroup() >= 4; // (a strip is two 4-step halves of one colour each; x/8, x/16: step by step)
+        const auto stripsFit = drawn == nullptr && stepGroup() >= 4; // (a strip is two 4-step halves of one colour each; x/8, x/16: step by step)
         const auto stripKind = [&] (int step) { // 1: a keycap strip covers it, 2: a ghost strip, 0: drawn alone
             const auto start = step / 8 * 8;
             return ! stripsFit ? 0 : start + 8 <= idleLimit ? 1 : start >= realSteps && start + 8 <= steps ? 2 : 0;
@@ -1497,6 +1527,23 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                 continue;
             }
             const auto ghost = step >= realSteps && ! any; // after the pattern's end: faint until clicked
+            if (drawn != nullptr)
+            {
+                const auto cell = r.toFloat();
+                const auto channelColour = channel.colour != 0 ? juce::Colour (channel.colour) : skin::Skin::colour (drawn->col().acc);
+                drawn->paintRackStep (g, cell, channelColour, any, (step / 4) % 2 != 0);
+                if (ghost && ! hoverStepHere) // after the pattern's end: faded into the panel
+                {
+                    g.setColour (bg2.withAlpha (0.65f));
+                    g.fillRect (cell);
+                }
+                if (hoverStepHere || (column && step == playheadStep))
+                {
+                    g.setColour (hoverStepHere ? textSecondary : playhead);
+                    g.drawRect (cell.expanded (0.5f), 1.5f);
+                }
+                continue;
+            }
             auto fill = any ? (onGrid ? stepOn : stepNote) : stepOffAt (step);
             if (ghost) // a faint outlined cell, filled while hovered
             {
@@ -1532,13 +1579,20 @@ void ChannelRackComponent::paint (juce::Graphics& g)
     const auto addY = rowY ((int) song.channels.size());
     g.setColour (theme::colour::textSecondary); // (round 190oo PAT-14: an informative hint, 7:1; was textDisabled 2.9:1)
     g.setFont (theme::font (theme::type::small));
-    textcache::drawText (g, tr ("or drop an audio file here"), gridLeft() + 4, addY + positionStripHeight, 400, rowHeight - positionStripHeight,
-                         juce::Justification::centredLeft);
+    if (drawn != nullptr)
+    {
+        g.setFont (drawn->font (12.0f));
+        textcache::drawText (g, tr ("or drop an audio file here"), gridLeft(), addY, 400, footHeight, juce::Justification::centredLeft);
+        drawn->paintRackBeats (g, (float) gridLeft(), (float) (topInset - 14), realSteps, (float) stepWidth, (float) stepWidth - 2.0f, playheadStep);
+    }
+    else
+        textcache::drawText (g, tr ("or drop an audio file here"), gridLeft() + 4, addY + positionStripHeight, 400, rowHeight - positionStripHeight,
+                             juce::Justification::centredLeft);
 
     const auto stepsPerBar = (int) std::max<std::int64_t> (1, song.barTicks() / ticksPerStep);
     // FL's "Playing step" strip (PosLEDPanel, REA round 170a §2): a slim LED row under the steps, beat groups
     // alternating, the playing step lit — in Pattern mode and whenever the shown pattern plays in Song mode
-    for (int step = 0; step < realSteps; ++step)
+    for (int step = 0; step < realSteps && drawn == nullptr; ++step)
     {
         const auto cell = juce::Rectangle<float> ((float) (gridLeft() + step * stepWidth) + 1.0f, (float) addY + 2.0f, (float) stepWidth - 4.0f,
                                                   (float) positionStripHeight - 3.0f);
@@ -1575,13 +1629,14 @@ void ChannelRackComponent::paint (juce::Graphics& g)
             const auto& channel = song.channels[(std::size_t) row];
             const auto selected = ! autoOnly && std::binary_search (selection.begin(), selection.end(), row); // (round 190ow)
             // (round 190qw: the Soft look's slimmer plate, 20 px in FL's 30 px row)
-            const auto nameArea = juce::Rectangle<float> ((float) nameLeft(), (float) y + (theme::soft() ? 5.0f : 3.0f), (float) nameWidth,
-                                                          (float) rowHeight - (theme::soft() ? 10.0f : 6.0f));
+            const auto nameArea = drawn != nullptr ? juce::Rectangle<float> ((float) nameLeft(), (float) y + 2.0f, (float) nameWidth, (float) rowHeight - 5.0f)
+                                  : juce::Rectangle<float> ((float) nameLeft(), (float) y + (theme::soft() ? 5.0f : 3.0f), (float) nameWidth,
+                                                            (float) rowHeight - (theme::soft() ? 10.0f : 6.0f));
 
             if (selected) // selected rows are subtly lifted
             {
-                g.setColour (bg3);
-                g.fillRect (0, y + 1, getWidth(), rowHeight - 2);
+                g.setColour (rowLift);
+                g.fillRect (0, y + (drawn != nullptr ? 0 : 1), getWidth(), rowHeight - (drawn != nullptr ? 0 : 2));
             }
 
             const auto hovered = [this, row] (Area a) { return hoverRow == row && hoverArea == a; };
@@ -1589,9 +1644,14 @@ void ChannelRackComponent::paint (juce::Graphics& g)
             // LED, knobs, route box and name, all left of it, are drawn only when the repainted area reaches them
             if (column.getX() < selectLeft() || ! ui::paintSavings())
             {
-                const auto led = juce::Rectangle<float> (9.0f, (float) y + rowHeight / 2.0f - 4.5f, 9.0f, 9.0f);
-                g.setColour (theme::muteLed (channel.muted));
-                ui::paths::fillEllipse (g, led);
+                const auto led = juce::Rectangle<float> (drawn != nullptr ? 10.5f : 9.0f, (float) y + rowHeight / 2.0f - 4.5f, 9.0f, 9.0f);
+                if (drawn != nullptr)
+                    drawn->paintRackLamp (g, led.getCentre(), ! channel.muted);
+                else
+                {
+                    g.setColour (theme::muteLed (channel.muted));
+                    ui::paths::fillEllipse (g, led);
+                }
 
                 if (hovered (Area::mute)) // hover ring
                 {
@@ -1602,6 +1662,16 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                 const auto touched = knobDrag != Area::none && knobRow == row;
                 // (while the song plays an automated knob shows its automation's value, issue #12)
                 const auto& automated = engine.getAutomationDisplay();
+                if (drawn != nullptr)
+                {
+                    const auto at = [this, row] (Area a) { return controlBounds (a, row).toFloat().getCentre(); };
+                    drawn->paintKnob (g, at (Area::pan), 8.0f, automated.shown ({ AutomationTargetKind::channelPan, row }, (channel.pan + 1.0f) / 2.0f),
+                                      true, true);
+                    drawn->paintKnob (g, at (Area::volume), 8.0f, automated.shown ({ AutomationTargetKind::channelVolume, row }, channel.volume), false,
+                                      true);
+                }
+                else
+                {
                 theme::drawKnob (g, controlBounds (Area::pan, row).toFloat().reduced (1.0f, 2.0f),
                                  automated.shown ({ AutomationTargetKind::channelPan, row }, (channel.pan + 1.0f) / 2.0f), true,
                                  touched && knobDrag == Area::pan ? accent : info, hovered (Area::pan) || (touched && knobDrag == Area::pan));
@@ -1609,13 +1679,33 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                                  automated.shown ({ AutomationTargetKind::channelVolume, row }, channel.volume), false,
                                  touched && knobDrag == Area::volume ? accent : knobArc, hovered (Area::volume) || (touched && knobDrag == Area::volume));
 
+                }
+
+                const auto insertText = channel.mixerTrack > 0 ? juce::String (channel.mixerTrack) : juce::String ("---");
+                if (drawn != nullptr)
+                {
+                    if (const auto area = controlBounds (Area::route, row).toFloat(); ! area.isEmpty())
+                    {
+                        const auto box = area.withSizeKeepingCentre (17.0f, 16.0f);
+                        g.setColour (skin::Skin::colour (drawn->col().field));
+                        g.fillRect (box);
+                        g.setColour (skin::Skin::colour (drawn->col().fline));
+                        g.drawRect (box, 1.0f);
+                        drawn->text (g, insertText, box.getCentreX(), box.getCentreY() + 4.2f,
+                                     skin::Skin::colour (hovered (Area::route) ? drawn->col().acc : drawn->col().text),
+                                     { 11.5f, 600, skin::Face::ui, skin::Align::centre });
+                    }
+                }
+                else
+                {
                 // small box with the mixer insert ("---" = straight to Master, as FL 2026 shows it; round 190rs G-04)
                 const auto routeArea = controlBounds (Area::route, row).toFloat();
                 g.setColour (theme::drawDigitDisplay (g, routeArea, hovered (Area::route) || (touched && knobDrag == Area::route),
                                                       channel.mixerTrack <= 0));
                 g.setFont (theme::font (theme::type::caption, true));
-                textcache::drawText (g, channel.mixerTrack > 0 ? juce::String (channel.mixerTrack) : juce::String ("---"), routeArea.toNearestInt(),
+                textcache::drawText (g, insertText, routeArea.toNearestInt(),
                             juce::Justification::centred);
+                }
                 g.setFont (theme::font (theme::type::body));
 
                 // name button: filled with the channel colour as FL's (round 190io, design190ia FM-10: FL's Synth Bass
@@ -1623,7 +1713,12 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                 // gradient (+6 % / -6 %); FL's grey #485156 for a channel without a colour; muted = greyed and darker
                 // round 190qw (the Soft look, queue item 67): 0.1.29's plate instead, dark and tinted with the colour, the
                 // colour in a strip at its left
-                if (theme::soft())
+                if (drawn != nullptr)
+                {
+                    const auto channelColour = channel.colour != 0 ? juce::Colour (channel.colour) : skin::Skin::colour (drawn->col().dim);
+                    drawn->paintRackName (g, nameArea, channelColour, {}, row == primary, channel.muted);
+                }
+                else if (theme::soft())
                 {
                     auto plate = hovered (Area::name) ? bg5 : bg4;
                     const auto own = channel.colour != 0 ? theme::tame (juce::Colour (channel.colour)) : bg6.brighter (0.2f);
@@ -1645,7 +1740,7 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                     theme::fillPlate (g, nameArea, theme::radius::sm, fill.withMultipliedBrightness (1.06f), fill.withMultipliedBrightness (0.94f));
                 }
 
-                if (row == primary) // the focused channel: a light outline (the selector beside it shows the selection)
+                if (row == primary && drawn == nullptr) // the focused channel: a light outline (the selector beside it shows the selection)
                 {
                     g.setColour (textPrimary);
                     ui::paths::drawRoundedRectangle (g, nameArea.reduced (0.75f), theme::radius::sm, 1.5f);
@@ -1738,8 +1833,13 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                     leftTrim += 15.0f;
                 }
                 const auto textArea = nameArea.withTrimmedLeft (leftTrim).withTrimmedRight (rightTrim);
-                textcache::drawText (g, theme::fitMiddle (lynx::utf8text::toJuce (channel.name), g.getCurrentFont(), textArea.getWidth()), textArea,
-                                     left ? juce::Justification::centredLeft : juce::Justification::centred, false);
+                if (drawn != nullptr)
+                    drawn->text (g, lynx::utf8text::toJuce (channel.name), nameArea.getX() + 21.0f, nameArea.getCentreY() + 4.6f,
+                                 skin::Skin::colour (row == primary ? drawn->col().onAcc : drawn->col().text).withAlpha (channel.muted ? 0.55f : 1.0f),
+                                 { 13.0f, 600, skin::Face::ui, skin::Align::left, juce::jmax (8.0f, nameArea.getWidth() - 24.0f - rightUsed - iconWidth) });
+                else
+                    textcache::drawText (g, theme::fitMiddle (lynx::utf8text::toJuce (channel.name), g.getCurrentFont(), textArea.getWidth()), textArea,
+                                         left ? juce::Justification::centredLeft : juce::Justification::centred, false);
                 g.setFont (theme::font (theme::type::body));
             }
 
@@ -1747,9 +1847,12 @@ void ChannelRackComponent::paint (juce::Graphics& g)
             // 10 x 24 in the inset colour with a hairline, outlined 2 px in the accent while its channel is selected
             const auto slot = juce::Rectangle<float> ((float) selectLeft() + 1.0f, (float) y + 3.0f, (float) selectWidth - 2.0f, (float) rowHeight - 6.0f);
             // (two filled plates, the rim and the well, from the rounded-rectangle tiles: no stroked path per row)
-            theme::fillRoundRect (g, slot, 2.0f, selected ? (hovered (Area::select) ? accentHover : accent) : hovered (Area::select) ? textDisabled : border);
-            theme::fillRoundRect (g, slot.reduced (selected ? 2.0f : 1.0f), selected ? 1.0f : 1.5f, bg1);
-            const auto pill = slot.reduced (selected ? 3.0f : 2.0f);
+            if (drawn == nullptr) // (the drawn themes show the selection on the row; the slot only flashes)
+            {
+                theme::fillRoundRect (g, slot, 2.0f, selected ? (hovered (Area::select) ? accentHover : accent) : hovered (Area::select) ? textDisabled : border);
+                theme::fillRoundRect (g, slot.reduced (selected ? 2.0f : 1.0f), selected ? 1.0f : 1.5f, bg1);
+            }
+            const auto pill = drawn != nullptr ? slot.reduced (1.0f, 2.0f) : slot.reduced (selected ? 3.0f : 2.0f);
             // FL flashes the channel's selector as its note plays (round 170a [SHOT]): the "sound lighting up when it hits"
             // round 190ih: and with every note the channel plays (typing keyboard, MIDI, Piano roll, off-grid notes), bright
             // at note-on, dimmer while held, fading out after the release (FL capture, details190if); orange for a
@@ -1769,10 +1872,18 @@ void ChannelRackComponent::paint (juce::Graphics& g)
 
         paintLane (g);
         {
-            const auto box = racklayout::addChannelBox (nameLeft(), nameWidth, addY, rowHeight);
+            const auto box = racklayout::addChannelBox (nameLeft(), nameWidth, addY, footHeight);
             const auto addArea = juce::Rectangle<float> ((float) box.x, (float) box.y, (float) box.width, (float) box.height);
             if (g.clipRegionIntersects (addArea.getSmallestIntegerContainer().expanded (1)) || ! ui::paintSavings()) // (round 190ge: a playhead frame repaints the steps only)
             {
+                if (drawn != nullptr)
+                {
+                    drawn->paintRackAddBox (g, addArea.withSizeKeepingCentre (addArea.getWidth(), 17.0f), tr ("Add channel"), hoverArea == Area::addRow);
+                    drawn->text (g, tr ("{0} of {1}", { juce::String (shownCount()), juce::String ((int) song.channels.size()) }), 14.0f,
+                                 addArea.getCentreY() + 4.5f, skin::Skin::colour (drawn->col().text2), { 12.0f });
+                }
+                else
+                {
                 const float dash[] = { 3.0f, 3.0f };
                 juce::Path outline, dashed;
                 outline.addRoundedRectangle (addArea.reduced (0.5f), theme::radius::md);
@@ -1783,6 +1894,7 @@ void ChannelRackComponent::paint (juce::Graphics& g)
                 g.setColour (addHovered ? textPrimary : textSecondary);
                 g.setFont (theme::font (theme::type::small));
                 textcache::drawText (g, tr ("+ add channel"), addArea.toNearestInt(), juce::Justification::centred);
+                }
             }
         }
 
@@ -2234,13 +2346,19 @@ void ChannelRackComponent::paintNotePreview (juce::Graphics& g, int row, const P
     const auto steps = numSteps();
     // (the whole pattern in the visible width when it is longer than the rack shows: FL's complete preview)
     const auto place = previewSpan();
-    const auto area = juce::Rectangle<float> ((float) (gridLeft() + place.x) + 1.0f, (float) rowY (row) + 4.0f, (float) place.width - 3.0f,
-                                              (float) rowHeight - 8.0f);
+    const auto* drawn = skin::active();
+    const auto area = drawn != nullptr
+                          ? juce::Rectangle<float> ((float) (gridLeft() + place.x), (float) rowY (row) + 2.0f, (float) place.width - 2.0f, (float) rowHeight - 5.0f)
+                          : juce::Rectangle<float> ((float) (gridLeft() + place.x) + 1.0f, (float) rowY (row) + 4.0f, (float) place.width - 3.0f,
+                                                    (float) rowHeight - 8.0f);
     const auto beatWidth = (float) place.width * 4.0f / (float) steps;
     const auto hoveredHere = hoverArea == Area::grid && hoverRow == row;
-    theme::fillRoundRect (g, area, theme::radius::sm, hoveredHere ? bg4 : bg1);
+    if (drawn != nullptr)
+        drawn->paintRackNotesBox (g, area);
+    else
+        theme::fillRoundRect (g, area, theme::radius::sm, hoveredHere ? bg4 : bg1);
 
-    for (int beat = 4; beat < steps; beat += 4) // beat lines, bars a little stronger (bars only once beats crowd)
+    for (int beat = 4; beat < steps && drawn == nullptr; beat += 4) // beat lines, bars a little stronger (bars only once beats crowd)
     {
         if (beat % 16 != 0 && beatWidth < 8.0f)
             continue;
@@ -2251,10 +2369,11 @@ void ChannelRackComponent::paintNotePreview (juce::Graphics& g, int row, const P
     const auto [low, high] = channelKeyRange (pattern, row);
     const auto span = juce::jmax (high - low, 6); // a single key sits mid-row, not on an edge
     const auto lowKey = low - (span - (high - low)) / 2;
-    const auto inner = area.reduced (1.0f, 3.0f);
-    const auto noteHeight = juce::jlimit (3.0f, 5.0f, inner.getHeight() / (float) (span + 1));
+    const auto inner = area.reduced (1.0f, drawn != nullptr ? 2.0f : 3.0f);
+    const auto noteHeight = drawn != nullptr ? 2.0f : juce::jlimit (3.0f, 5.0f, inner.getHeight() / (float) (span + 1));
     const auto ticks = (float) (steps * ticksPerStep);
-    const auto tint = channelColour != 0 ? theme::tame (juce::Colour (channelColour)).brighter (0.6f) : stepNote;
+    const auto tint = channelColour == 0 ? stepNote
+                      : drawn != nullptr ? juce::Colour (channelColour) : theme::tame (juce::Colour (channelColour)).brighter (0.6f);
 
     // a looping row (round 165f-rack): the notes before the loop point, then their repeats faint; a note of its own past
     // the loop point doesn't play (dim)
