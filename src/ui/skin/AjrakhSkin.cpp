@@ -76,6 +76,12 @@ public:
         });
     }
 
+    void paintClipMark (juce::Graphics& g, juce::Point<float> at, juce::Colour ink) const override
+    {
+        g.setColour (ink);
+        g.fillPath (star (at.x, at.y, 4.2f));
+    }
+
     // the printed border band under the top bar: 18 px high, a motif every 28 px
     void paintBand (juce::Graphics& g, juce::Rectangle<int> area) const
     {

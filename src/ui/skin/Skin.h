@@ -104,6 +104,31 @@ public:
     // where a level in dB sits on the output meter (-48 .. +6 dB to 0..1)
     static float meterPosition (float db) noexcept;
 
+    // --- playlist (ui/skin/SkinPlaylist.cpp) ----------------------------------------------------
+    virtual int playlistHeaderWidth() const { return 176; }
+    virtual int playlistRowHeight() const { return 30; }
+    // a clip's body, name strip (when `r` is tall enough) and border; returns where its notes or waveform go
+    virtual juce::Rectangle<float> paintClip (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colour, bool muted) const;
+    virtual void paintClipName (juce::Graphics& g, juce::Rectangle<float> strip, float clipWidth, juce::Colour colour, const juce::String& name,
+                                bool muted) const;
+    virtual void paintClipMark (juce::Graphics&, juce::Point<float>, juce::Colour) const {} // the theme's motif in the strip's corner
+    juce::Colour clipInk (juce::Colour colour, bool muted) const;                           // notes and waveforms
+    // waveforms as bars: the pixel columns of `area` the theme leaves out are clipped away
+    virtual void clipToWaveColumns (juce::Graphics& g, juce::Rectangle<float> area) const;
+    virtual void paintClipSelected (juce::Graphics& g, juce::Rectangle<float> r) const;
+    virtual void paintLane (juce::Graphics& g, juce::Rectangle<int> r, int row) const;
+    juce::Colour gridLine (int barNumber) const; // every fourth bar is the stronger line
+    virtual void paintRulerGround (juce::Graphics& g, juce::Rectangle<int> r) const;
+    virtual void paintRulerBar (juce::Graphics& g, float x, float height, int number, bool labelled) const;
+    virtual void paintRulerSection (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name) const;
+    virtual void paintRulerLoop (juce::Graphics& g, float x0, float x1, float y, bool off) const;
+    virtual void paintNeedleHead (juce::Graphics& g, float x, float y) const;
+    virtual void paintTrackPlate (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour track, bool selected, bool hovered) const;
+    virtual void paintTrackButton (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& letter, bool on, bool isMute) const;
+    virtual void paintTrackName (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name, bool muted) const;
+    // two level wells, `left` and `right` 0..1
+    virtual void paintTrackMeter (juce::Graphics& g, juce::Rectangle<float> r, float left, float right) const;
+
 private:
     const themes::SkinData& skinData;
     struct IconCache;

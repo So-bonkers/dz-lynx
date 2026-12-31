@@ -597,6 +597,7 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     {
         engine.getRollingLog().setEnabled (true); // on by default, as in FL (Tools › Audio logger)
         loadUiSettings();
+        playlistArea.setPickerHidden (pickerHiddenIn (layoutStyle)); // (a drawn theme's own default: no picker column)
         autolookui::load(); // issue #239 (round 190od): the user's automatic colour / icon rules
         loadOnboarding(); // round 190np: the welcome card's answer, the Next-3 ticks, the tips seen
         onboardingOn = true;
@@ -4748,7 +4749,7 @@ bool MainComponent::runAction (const std::string& id)
     }
     else if (id.rfind ("pianoRoll.", 0) == 0) return pianoRoll.runAction (id);
     else if (const auto custom = customactions::slotOf (id); custom >= 0) return runCustomAction (custom); // round 190zp-c
-    else if (is ("playlist.pickerPanel")) setPickerPanelOn (! pickerPanelOn);
+    else if (is ("playlist.pickerPanel")) setPickerPanelOn (! pickerWanted());
     else if (workflowextras::runAction (id)) return true; // round 190iu: its switches (Playlist menu)
     else if (id.rfind ("playlist.", 0) == 0) return playlist.runAction (id);
     else if (id.rfind ("mixer.", 0) == 0) return mixer.runAction (id);
@@ -5577,6 +5578,11 @@ void MainComponent::loadUiSettings()
             pickerPanelOn = on;
             playlistArea.setPickerHidden (pickerHiddenIn (layoutStyle));
         }
+        else if (key == "drawnPickerPanel")
+        {
+            drawnPickerPanelOn = on;
+            playlistArea.setPickerHidden (pickerHiddenIn (layoutStyle));
+        }
         else if (key == "alternateUndo") // (rounds 167k-190b; round 190mz: an old 0 was the old default)
             undoSetting.legacyKey (on);
         else if (key == "alternateUndoMode") // round 190mz
@@ -6087,6 +6093,7 @@ void MainComponent::saveUiSettings()
                                       + "\ntrackInserts=" + juce::String (PlaylistComponent::showTrackInserts ? 1 : 0)
                                       + workflowextras::uiOptionsText() // round 190iu
                                       + "\npickerPanel=" + juce::String (pickerPanelOn ? 1 : 0)
+                                      + "\ndrawnPickerPanel=" + juce::String (drawnPickerPanelOn ? 1 : 0)
                                       + "\npickerShowEmpty=" + juce::String (PatternPicker::showEmptyPatterns ? 1 : 0) // (round 190yq)
                                       + "\ntrackerHex=" + juce::String (TrackerComponent::hex ? 1 : 0) // (round 190nw)
                                       + "\nsettingsPage=" + juce::String (lastSettingsPage) // (round 190zc, fa0196)
@@ -7275,14 +7282,16 @@ void MainComponent::hidePanelForTrackOnly()
 // sounds and the clips; capture uxcons2035_190yv raw/v04.png); the Pattern layout keeps FL's option
 bool MainComponent::pickerHiddenIn (layoutstyle::Style style) const
 {
-    return style == layoutstyle::Style::simple || (style == layoutstyle::Style::clipLaunch && theme::livelook::active()) || ! pickerPanelOn;
+    return style == layoutstyle::Style::simple || (style == layoutstyle::Style::clipLaunch && theme::livelook::active()) || ! pickerWanted();
 }
+
+bool MainComponent::pickerWanted() const { return skin::active() != nullptr ? drawnPickerPanelOn : pickerPanelOn; }
 
 void MainComponent::setPickerPanelOn (bool on)
 {
     // FL's Playlist menu › Picker panel › Enable (issue #175): the Playlist without its Picker column; clicked clips are
     // still what the Pencil and the Brush paint (core/PaintTemplate.h). The Simple workflow never shows it.
-    pickerPanelOn = on;
+    (skin::active() != nullptr ? drawnPickerPanelOn : pickerPanelOn) = on;
     playlistArea.setPickerHidden (pickerHiddenIn (layoutStyle));
     saveUiSettings();
 }
@@ -7980,7 +7989,7 @@ void MainComponent::addPanelMenuItems (Panel panel, juce::PopupMenu& menu)
             {
                 // (round 177d: FL's Playlist menu › Picker panel; round 190he, issue #175: its first item, Enable, Alt+P)
                 juce::PopupMenu pickerPanel;
-                action (pickerPanel, "playlist.pickerPanel", tr ("Enable"), layoutStyle != layoutstyle::Style::simple, pickerPanelOn);
+                action (pickerPanel, "playlist.pickerPanel", tr ("Enable"), layoutStyle != layoutstyle::Style::simple, pickerWanted());
                 pickerPanel.addSeparator();
                 const auto tools = picker.pickerMenu();
                 for (juce::PopupMenu::MenuItemIterator it (tools); it.next();)

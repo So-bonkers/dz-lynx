@@ -642,6 +642,11 @@ public:
     static constexpr int flPatternHeaderWidth = 106, flTallHeader = 40;
     static int flHeaderWidthNow() noexcept;
     bool flHeaders() const noexcept;
+    bool drawnHeader (int track) const; // a drawn theme's header (ui/skin)
+    bool othersSwitchedOff (int track) const;
+    int drawnMeterInsert (int track) const;
+    mutable std::vector<int> drawnMeterInserts;
+    mutable std::uint64_t drawnMeterStamp = ~std::uint64_t {};
     bool liveHeaders() const; // round 190jn: Live's header row (the Live look, not the Simple or the linked headers)
     std::vector<char> activityShown; // round 190ig (FM-28): [track] its activity strip lit (FL's Pattern layout, while playing)
     // Issue #154 (round 190ht; core/TrackInserts.h), a LYNX extra, off by default (FL keeps an insert's effects in the

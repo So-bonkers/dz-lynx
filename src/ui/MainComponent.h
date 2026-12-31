@@ -938,6 +938,8 @@ private:
     bool alternateUndo = undokeys::alternateModeDefault; // Settings › General › "Alternate undo mode" (FL 2026's default: on; round 190mz)
     // FL's Playlist menu › Picker panel › Enable (issue #175; on by default, kept with the UI settings)
     bool pickerPanelOn = true;
+    bool drawnPickerPanelOn = false; // the same option under a drawn theme, whose screen has no picker column
+    bool pickerWanted() const;
     void setPickerPanelOn (bool on);
     std::unique_ptr<toolbar::EditOverlay> toolbarEditor;
     std::unique_ptr<juce::Component> pluginPickerView; // FL's Plugin picker (F8), its own window over the screen (rounds 169k, 175b)

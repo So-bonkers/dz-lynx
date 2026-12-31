@@ -80,6 +80,7 @@ bool MainComponent::skinBar() const noexcept
 
 void MainComponent::lookAndFeelChanged()
 {
+    playlistArea.setPickerHidden (pickerHiddenIn (layoutStyle)); // (drawn themes keep their own picker option)
     if (skinBar() != skinBarShown || skinBarShown)
     {
         resized();

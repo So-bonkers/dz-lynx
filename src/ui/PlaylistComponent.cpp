@@ -256,6 +256,9 @@ public:
 
 enum class ClipGlyph { pattern, audio, automation };
 
+// A drawn theme shows the song's colours as they are (the mock-up's); LYNX's look tones them down.
+juce::Colour toned (juce::Colour c) { return skin::active() != nullptr ? c : theme::tame (c); }
+
 // Text colour readable on a clip's header bar.
 juce::Colour clipTitleText (juce::Colour band)
 {
@@ -263,12 +266,22 @@ juce::Colour clipTitleText (juce::Colour band)
 }
 
 // the header keeps a hint of the clip colour, greyed so the names read and the bodies carry the colour
-juce::Colour clipHeaderColour (juce::Colour base) { return base.interpolatedWith (juce::Colour (0xff4b525a), 0.5f); }
-juce::Colour clipBodyColour (juce::Colour base) { return base.interpolatedWith (theme::colour::bg1, 0.72f); }
+juce::Colour clipHeaderColour (juce::Colour base)
+{
+    return skin::active() != nullptr ? base : base.interpolatedWith (juce::Colour (0xff4b525a), 0.5f);
+}
+juce::Colour clipBodyColour (juce::Colour base)
+{
+    if (const auto* s = skin::active())
+        return base.interpolatedWith (skin::Skin::colour (s->col().gl), 0.62f);
+    return base.interpolatedWith (theme::colour::bg1, 0.72f);
+}
 // The content in a light tint of the clip colour; on the pale body of a light theme (issue #95: background #FFFFFF, the
 // white-tinted waveform vanished) a dark shade of that body instead.
 juce::Colour clipContentColour (juce::Colour base)
 {
+    if (const auto* s = skin::active())
+        return s->clipInk (base, false);
     const auto body = clipBodyColour (base);
     if (body.getPerceivedBrightness() <= 0.6f)
         return base.interpolatedWith (juce::Colours::white, 0.7f);
@@ -277,7 +290,12 @@ juce::Colour clipContentColour (juce::Colour base)
     return deep.getPerceivedBrightness() < shade.getPerceivedBrightness() ? deep : shade;
 }
 
-float clipHeaderHeight (juce::Rectangle<float> r) { return juce::jmin (clipTitleHeight, juce::jmax (0.0f, r.getHeight() - 8.0f)); }
+float clipHeaderHeight (juce::Rectangle<float> r)
+{
+    if (skin::active() != nullptr) // (the drawn themes' name strip: none on a short clip)
+        return r.getHeight() >= 26.0f ? 13.0f : 0.0f;
+    return juce::jmin (clipTitleHeight, juce::jmax (0.0f, r.getHeight() - 8.0f));
+}
 
 // --- FL Studio's clip look, Pattern layout only (round 190ig, design190ia slice 3: FM-21, FM-22, FM-27) ----------------
 // Measured in FL Studio 2026 on "Ookay - Thief" (shots/ref/fl-playlist-zoom-audioclips.png at 50 px tracks, fl-playlist.png
@@ -574,6 +592,14 @@ juce::Rectangle<float> paintClipFrame (juce::Graphics& g, juce::Rectangle<float>
         return r.withTrimmedTop (title.getHeight());
     }
 
+    if (const auto* s = skin::active(); s != nullptr && look == nullptr)
+    {
+        const auto body = s->paintClip (g, r, base, muted);
+        if (title.getHeight() >= 4.0f && (! (r.getX() < heldTitleLeft && r.getRight() > heldTitleLeft) || muted || ! heldEveryClip()))
+            paintClipFrameTitle (g, title, r.getWidth(), base, name, glyph, muted, look);
+        return body;
+    }
+
     g.setColour (bodyColour);
     // (round 190yn: JUCE's shapes on kept paths, skipped where the repainted region misses them: ui/ReusedPaths.h; the
     // GPU renderers' own primitives as before)
@@ -607,6 +633,11 @@ void paintClipFrameTitle (juce::Graphics& g, juce::Rectangle<float> title, float
                           bool muted, const theme::ClipLook* look)
 {
     using namespace theme;
+    if (const auto* s = skin::active(); s != nullptr && look == nullptr)
+    {
+        s->paintClipName (g, title, width, header, name, muted);
+        return;
+    }
     if (width > 18.0f && title.getHeight() >= 9.0f)
     {
         auto text = title.withTrimmedLeft (3.0f).withTrimmedRight (2.0f);
@@ -640,7 +671,7 @@ void paintMutedVeil (juce::Graphics& g, juce::Rectangle<float> r, const std::vec
     }
 
     const auto title = r.withHeight (clipHeaderHeight (r));
-    if (r.getWidth() < mutedMarkMinWidth || title.getHeight() < 9.0f)
+    if (r.getWidth() < mutedMarkMinWidth || title.getHeight() < 9.0f || skin::active() != nullptr) // (drawn themes: the dim clip says it)
         return;
 
     const auto c = clipGlyphBox (title).getCentre();
@@ -658,6 +689,12 @@ void paintClipOutline (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour
     {
         g.setColour (current ? colour::textPrimary.withAlpha (0.55f) : colour::bg0.withAlpha (0.85f));
         g.fillRect (r.getRight() - 1.0f, r.getY(), 1.0f, r.getHeight());
+        return;
+    }
+    if (const auto* s = skin::active()) // (their clips carry their own border)
+    {
+        if (selected)
+            s->paintClipSelected (g, r);
         return;
     }
     if (selected)
@@ -2187,7 +2224,10 @@ int PlaylistComponent::baseRowHeight() const
         return simpleTrackHeight();
     if (liveStyle) // (round 190jn, owner decision CL-17: Live's 19 px collapsed lanes in its look, 38 px an option)
         return liveArrangeLook() && ! tallLiveLanes ? liveCollapsedHeight : liveTrackHeight;
-    return polish::clampTrackHeight (engine.getSong().playlistRowHeight);
+    const auto height = engine.getSong().playlistRowHeight;
+    if (const auto* s = skin::active(); s != nullptr && (height == Song::flDefaultRowHeight || height == Song::legacyRowHeight)) // (a height the user set stays)
+        return s->playlistRowHeight();
+    return polish::clampTrackHeight (height);
 }
 
 juce::Rectangle<int> PlaylistComponent::trackZoomHandle() const
@@ -3066,7 +3106,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
     const auto veilSplit = [&]() -> std::optional<int> {
         const auto& context = g.getInternalContext();
         const auto scale = context.getPhysicalPixelScaleFactor();
-        if (live || ! ui::paintSavings() || song.playlist.empty() || grid.isEmpty() || dynamic_cast<const juce::LowLevelGraphicsSoftwareRenderer*> (&context) == nullptr
+        if (live || skin::active() != nullptr || ! ui::paintSavings() || song.playlist.empty() || grid.isEmpty() || dynamic_cast<const juce::LowLevelGraphicsSoftwareRenderer*> (&context) == nullptr
             || scale < 1.0f || scale != std::round (scale)
             || ! (colour::bg0.isOpaque() && colour::bg1.isOpaque() && colour::bg2.isOpaque() && colour::textPrimary.isOpaque()
                   && colour::gridBar.isOpaque() && colour::gridBeat.isOpaque())
@@ -3240,9 +3280,16 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                         lane = colour::bg1.interpolatedWith (colour::bg2, 0.35f);
                     if (t == hover.track && drag == Drag::none)
                         lane = lane.interpolatedWith (colour::textPrimary, 0.025f); // the track under the mouse
-                    fillLane (ink (lane), y, trackHeight);
-                    g.setColour (ink (colour::bg0));
-                    g.drawHorizontalLine (y + trackHeight - 1, (float) grid.getX(), (float) grid.getRight());
+                    if (const auto* s = skin::active(); s != nullptr && ! projection.isChild (t))
+                    {
+                        s->paintLane (g, { grid.getX(), y, grid.getWidth(), trackHeight }, projection.row (t));
+                    }
+                    else
+                    {
+                        fillLane (ink (lane), y, trackHeight);
+                        g.setColour (ink (colour::bg0));
+                        g.drawHorizontalLine (y + trackHeight - 1, (float) grid.getX(), (float) grid.getRight());
+                    }
                 }
 
                 if (const auto lanes = laneBlockHeight (t); lanes > 0) // round 177b: the track's automation lanes
@@ -3278,18 +3325,19 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
             {
                 if (barEvery > 1 && (b.number - 1) % barEvery != 0)
                     continue;
-                g.setColour (ink (colour::gridBar));
+                const auto* drawn = skin::active();
+                g.setColour (drawn != nullptr ? drawn->gridLine ((int) b.number) : ink (colour::gridBar));
                 vline (tickToX ((double) b.tick));
 
                 // zoomed far out: bar lines only (FL: no beat lines yet at 10 px a beat, fl-playlist-zoom-audioclips.png)
                 if (beatPixels < (fl ? flBeatLinesFrom : 8.0))
                     continue;
 
-                g.setColour (ink (colour::gridBeat));
+                g.setColour (drawn != nullptr ? skin::Skin::colour (drawn->col().gl1b) : ink (colour::gridBeat));
                 for (auto tick = b.tick + ppq; tick < b.tick + b.length; tick += ppq)
                     vline (tickToX ((double) tick));
 
-                if (fl && beatPixels >= flHalfBeatLinesFrom && ppq >= 2)
+                if (fl && drawn == nullptr && beatPixels >= flHalfBeatLinesFrom && ppq >= 2)
                 {
                     g.setColour (colour::gridBeat.withMultipliedAlpha (flHalfBeatAlpha));
                     for (auto tick = b.tick + ppq / 2; tick < b.tick + b.length; tick += ppq)
@@ -3302,8 +3350,8 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
 
             paintLanes (g, grid); // round 177b (nothing when lanes are off)
 
-            // loop region
-            if (song.hasLoop())
+            // loop region (the drawn themes mark it on the ruler only)
+            if (song.hasLoop() && skin::active() == nullptr)
             {
                 const auto lx0 = (float) tickToX ((double) song.loopStart), lx1 = (float) tickToX ((double) song.loopEnd);
                 const auto tint = song.loopOff ? colour::textSecondary : colour::accent; // (round 190cg: grey while the loop is switched off)
@@ -3315,7 +3363,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
             }
 
             // end of song (Live does not shade past the end: round 190jn)
-            if (! song.playlist.empty() && ! live)
+            if (! song.playlist.empty() && ! live && skin::active() == nullptr)
             {
                 const auto endX = (float) tickToX ((double) song.songLength());
                 g.setColour (veil);
@@ -3399,7 +3447,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
             {
                 const auto barColour = c.kind == ClipKind::audio        ? colour::audioClip
                                        : c.kind == ClipKind::automation ? colour::automation
-                                                                        : tame (patternColour (song, c.pattern));
+                                                                        : toned (patternColour (song, c.pattern));
                 g.setColour (barColour.withAlpha (shownMuted (song, c) ? 0.35f : 0.9f));
                 g.fillRect (juce::Rectangle<float> (x0, y + 2.0f, juce::jmax (2.0f, x1 - x0 - 1.0f), (float) foldedHeight - 4.0f));
                 if (isSelected (i))
@@ -3451,7 +3499,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                 continue;
             }
 
-            const auto base = tame (patternColour (song, c.pattern));
+            const auto base = toned (patternColour (song, c.pattern));
             const auto current = c.pattern == song.currentPattern;
             const auto selected = isSelected (i);
             const auto simpleLook = simpleClipLook (c); // (round 190jc: the Simple layout's BandLab colours)
@@ -3628,7 +3676,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
             if (g.reduceClipRegion (grid))
                 paintPlayheadTrail (g, (float) tickToX (playheadTick), grid); // (round 190im: as over the cached picture)
             g.setColour (colour::playhead);
-            g.fillRect (juce::Rectangle<float> ((float) tickToX (playheadTick) - 0.5f, (float) grid.getY(), 1.5f, (float) grid.getHeight()));
+            g.fillRect (juce::Rectangle<float> ((float) tickToX (playheadTick) - 0.5f, (float) grid.getY(), skin::active() != nullptr ? 2.0f : 1.5f, (float) grid.getHeight()));
             paintStretchPins (g, (float) tickToX (playheadTick)); // (round 192e, as over the cached picture)
         }
     }
@@ -3646,14 +3694,46 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
         juce::Graphics::ScopedSaveState state (g);
         g.setOrigin (0, rulerTop);
         const auto ruler = juce::Rectangle<int> (headerWidth, 0, grid.getWidth(), timelineHeight);
-        g.setColour (colour::bg2);
-        g.fillRect (ruler);
-        g.setColour (colour::border);
-        g.fillRect (ruler.withTop (ruler.getBottom() - 1));
+        // the drawn themes: section boxes (the song's plain markers) in the upper half, bar numbers in the lower
+        const auto* drawn = skin::active();
+        if (drawn != nullptr)
+            drawn->paintRulerGround (g, ruler);
+        else
+        {
+            g.setColour (colour::bg2);
+            g.fillRect (ruler);
+            g.setColour (colour::border);
+            g.fillRect (ruler.withTop (ruler.getBottom() - 1));
+        }
         g.reduceClipRegion (ruler);
         g.setFont (font (type::small));
 
-        if (song.hasLoop()) // the time selection
+        const auto isSection = [] (const Marker& m) { return ! m.isSignature() && m.action == 0; };
+        if (drawn != nullptr)
+        {
+            const auto markerTickOf = [&] (const Marker& m) {
+                const auto dragged = drag == Drag::marker && markerDragMoved && &m - song.markers().data() == markerDragIndex;
+                return (double) (dragged ? markerDragTick : m.tick);
+            };
+            for (const auto& m : song.markers())
+            {
+                if (! isSection (m))
+                    continue;
+                // up to the next section, else to the end of the song (at least four bars)
+                auto end = (double) juce::jmax (song.songLength(), m.tick + 4 * bar);
+                for (const auto& next : song.markers())
+                    if (isSection (next) && markerTickOf (next) > markerTickOf (m))
+                        end = juce::jmin (end, markerTickOf (next));
+                const auto x0 = (float) tickToX (markerTickOf (m)), x1 = (float) tickToX (end);
+                if (x1 < (float) ruler.getX() || x0 > (float) ruler.getRight())
+                    continue;
+                drawn->paintRulerSection (g, { x0, 0.0f, x1 - x0 - 1.0f, 12.0f }, lynx::utf8text::toJuce (m.name));
+            }
+        }
+
+        if (song.hasLoop() && drawn != nullptr)
+            drawn->paintRulerLoop (g, (float) tickToX ((double) song.loopStart), (float) tickToX ((double) song.loopEnd), 11.0f, song.loopOff);
+        else if (song.hasLoop()) // the time selection
         {
             const auto lx0 = (float) tickToX ((double) song.loopStart), lx1 = (float) tickToX ((double) song.loopEnd);
             const auto tint = song.loopOff ? colour::textSecondary : colour::accent;
@@ -3679,11 +3759,17 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
         if (flRuler)
             for (every = 1; barPixels * every < 28.0 && every < (1 << 16); every *= 2) {}
 
+        if (drawn != nullptr) // a number every 1, 2, 4, 8... bars, 40 px apart or more; every bar a tick
+            for (every = 1; barPixels * every < 40.0 && every < (1 << 16); every *= 2) {}
+
         const auto rulerClip = g.getClipBounds(); // (the numbers reach 40 px right of their bar line)
         for (const auto& b : song.barsBetween (juce::jmax ((std::int64_t) std::max (0.0, scrollTicks), (std::int64_t) xToTick (rulerClip.getX() - 44) - bar),
                                                juce::jmin ((std::int64_t) xToTick (grid.getRight()), (std::int64_t) xToTick (rulerClip.getRight())) + 1))
         {
-            if ((b.number - 1) % every != 0)
+            const auto labelled = (b.number - 1) % every == 0;
+            if (drawn != nullptr && (labelled || barPixels >= 6.0))
+                drawn->paintRulerBar (g, (float) tickToX ((double) b.tick), (float) timelineHeight, (int) b.number, labelled);
+            if (drawn != nullptr || ! labelled)
                 continue;
 
             const auto x = (int) tickToX ((double) b.tick);
@@ -3704,7 +3790,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
             const auto dragged = drag == Drag::marker && markerDragMoved && &m - song.markers().data() == markerDragIndex;
             const auto x = (float) tickToX ((double) (dragged ? markerDragTick : m.tick));
 
-            if (x < (float) ruler.getX() - 200.0f || x > (float) ruler.getRight())
+            if (x < (float) ruler.getX() - 200.0f || x > (float) ruler.getRight() || (drawn != nullptr && isSection (m)))
                 continue;
 
             const auto label = markerLabel (m);
@@ -3759,7 +3845,10 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
             juce::Path tri;
             tri.addTriangle (x - 6, 0, x + 6, 0, x, 9);
             g.setColour (colour::playhead);
-            g.fillPath (tri);
+            if (drawn != nullptr)
+                drawn->paintNeedleHead (g, x, 8.0f);
+            else
+                g.fillPath (tri);
         }
     }
 
@@ -3789,7 +3878,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                 const auto members = noteedit::groupMembers (song, t);
                 const auto last = members.empty() ? t : members.back();
                 const auto top = trackToY (t), bottom = trackToY (last) + heightOf (last);
-                if (top > headers.getBottom() || bottom < headers.getY())
+                if (top > headers.getBottom() || bottom < headers.getY() || drawnHeader (t))
                     continue;
                 auto block = colour::bg3;
                 if (const auto c = colourOf (t); c != 0)
@@ -3887,6 +3976,13 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                     g.setColour (plate);
                     g.fillRect (plateArea);
                 }
+                else if (fl && skin::active() != nullptr)
+                {
+                    const auto own = trackColour != 0 ? juce::Colour (trackColour) : skin::Skin::colour (skin::active()->col().dim);
+                    plate = skin::Skin::colour (skin::active()->col().panel); // (the other marks read their ink from it)
+                    skin::active()->paintTrackPlate (g, { left - 2.0f, (float) y, (float) headerWidth - left + 2.0f, (float) trackHeight }, own,
+                                                     isTrackSelected (t), hovered);
+                }
                 else if (fl)
                 {
                     // FL (round 190ig, FM-23, fl-playlist-zoom-audioclips.png 370,240,472,1000): the plate filled with the
@@ -3968,7 +4064,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                     g.setColour (colour::accent);
                     g.drawRoundedRectangle (plateArea.reduced (0.5f), radius::md, 1.0f);
                 }
-                else if (isTrackSelected (t) && ! live) // FL (live check 190gu B1): an outlined box in the selection strip
+                else if (isTrackSelected (t) && ! live && ! drawnHeader (t)) // FL (live check 190gu B1): an outlined box in the selection strip
                 {
                     // as FL draws it (rollup 0.1.28, coordinator): a clearly visible lime outline, the whole 9 px column, the
                     // whole row's height, on whole pixels (a 1 px line at half-pixel places blurred into a faint box)
@@ -4121,6 +4217,23 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                     textcache::drawText (g, juce::String (t + 1), box, juce::Justification::centred, false);
                     textRight = plateArea.getRight() - 2.0f;
                 }
+                else if (const auto* s = skin::active(); s != nullptr && fl)
+                {
+                    const auto mute = trackLed (t).toFloat();
+                    s->paintTrackButton (g, mute, "M", muted, true);
+                    if (const auto solo = trackSolo (t).toFloat(); ! solo.isEmpty())
+                        s->paintTrackButton (g, solo, "S", ! muted && othersSwitchedOff (t), false);
+                    if (const auto insert = meteredInsertOf (t); insert >= 0 && trackHeight >= 22)
+                    {
+                        const auto found = headerLevels.find (insert);
+                        const auto level = [&] (std::size_t side) {
+                            return found == headerLevels.end() ? 0.0f
+                                                               : skin::Skin::meterPosition (juce::Decibels::gainToDecibels (found->second[side].level));
+                        };
+                        s->paintTrackMeter (g, { mute.getX() - 15.0f, mute.getY() + 1.0f, 8.0f, mute.getHeight() - 2.0f }, level (0), level (1));
+                        textRight = mute.getX() - 17.0f;
+                    }
+                }
                 else if (flHeaders()) // FL's LED (round 190ig): 11 px, a dark rim
                 {
                     g.setColour (colour::bg0.withAlpha (0.7f));
@@ -4204,7 +4317,13 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                         g.fillEllipse (b.withSizeKeepingCentre (4.0f, 4.0f));
                     }
                     g.setColour (armed ? colour::record.brighter (lit ? 0.4f : 0.0f) : iconInk (lit ? colour::textPrimary : colour::textSecondary.withAlpha (0.7f), lit));
-                    g.drawEllipse (b.withSizeKeepingCentre (10.0f, 10.0f), 1.2f);
+                    if (const auto* s = skin::active(); s != nullptr && fl)
+                    {
+                        g.setColour (skin::Skin::colour (armed ? s->col().now : lit ? s->col().text2 : s->col().ledOff));
+                        g.fillEllipse (b.withSizeKeepingCentre (6.0f, 6.0f));
+                    }
+                    else
+                        g.drawEllipse (b.withSizeKeepingCentre (10.0f, 10.0f), 1.2f);
                     textRight = juce::jmin (textRight, b.getX() - 2.0f); // (round 190ss: the linked header's knobs may sit left of it)
 
                     if (const auto inBox = trackInput (t); ! inBox.isEmpty())
@@ -4354,6 +4473,13 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                             ui::drawTrackIconCached (g, trackicons::Icon::keyboard, mark, muted ? colour::textDisabled : flHeaderInk (plate).withMultipliedAlpha (0.85f));
                         nameLeft += (int) size + 3;
                     }
+                    if (const auto* s = skin::active())
+                    {
+                        const auto x = juce::jmax ((float) nameLeft, left + 11.0f);
+                        s->paintTrackName (g, { x, (float) y, juce::jmax (8.0f, textRight - x - 2.0f), (float) trackHeight - 1.0f }, name, muted);
+                    }
+                    else
+                    {
                     const auto nameRight = flTall ? (int) plateArea.getRight() - 4 : (int) textRight - 2;
                     const auto nameBox = flTall ? juce::Rectangle<int> (nameLeft, y + 3, juce::jmax (8, nameRight - nameLeft), 16)
                                                 : juce::Rectangle<int> (nameLeft, y, juce::jmax (8, nameRight - nameLeft), trackHeight - 1);
@@ -4361,6 +4487,7 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
                     // narrower first (round 190qw squeezed it down to 80 %): FL 2026 cuts its names, it doesn't squeeze them
                     g.setFont (nameFont);
                     textcache::drawText (g, theme::fitMiddle (name, nameFont, (float) nameBox.getWidth()), nameBox, juce::Justification::centredLeft, false);
+                    }
                 }
                 else if (const auto icon = live ? trackicons::Icon::none // (Live's name box has no icon)
                                            : simpleHeaders ? simpleTrackIcon (song, t)
@@ -4562,9 +4689,9 @@ void PlaylistComponent::paintOverview (juce::Graphics& g, juce::Rectangle<float>
             continue;
         auto base = colour::automation;
         if (c.kind == ClipKind::pattern && c.pattern >= 0 && c.pattern < (int) song.patterns.size())
-            base = tame (patternColour (song, c.pattern));
+            base = toned (patternColour (song, c.pattern));
         else if (c.kind == ClipKind::audio && c.channel >= 0 && c.channel < (int) song.channels.size())
-            base = tame (audioClipColour (song.channels[(std::size_t) c.channel]));
+            base = toned (audioClipColour (song.channels[(std::size_t) c.channel]));
 
         const auto y = inner.getY() + rowHeight * (float) projection.row (c.track); // (round 190jq: its drawn row)
         g.setColour (c.muted ? base.withAlpha (0.35f) : base);
@@ -4753,7 +4880,7 @@ void PlaylistComponent::paintStickyTitles (juce::Graphics& g)
         else if (c.kind == ClipKind::pattern && c.pattern >= 0 && c.pattern < (int) song.patterns.size())
         {
             name = lynx::utf8text::toJuce (song.patterns[(std::size_t) c.pattern].name);
-            base = theme::tame (patternColour (song, c.pattern));
+            base = toned (patternColour (song, c.pattern));
         }
         else
             continue;
@@ -4823,7 +4950,7 @@ void PlaylistComponent::paintPlayheadAt (juce::Graphics& g, float x)
             // ≈14 px fading in towards the line), in LYNX's playhead colour (decision PL1); Animations off: no trail
             paintPlayheadTrail (g, x, grid);
             g.setColour (colour::playhead);
-            g.fillRect (juce::Rectangle<float> (x - 0.5f, (float) grid.getY(), 1.5f, (float) grid.getHeight()));
+            g.fillRect (juce::Rectangle<float> (x - 0.5f, (float) grid.getY(), skin::active() != nullptr ? 2.0f : 1.5f, (float) grid.getHeight()));
         }
     }
     paintStretchPins (g, x); // (round 192e)
@@ -4833,7 +4960,10 @@ void PlaylistComponent::paintPlayheadAt (juce::Graphics& g, float x)
         juce::Path tri;
         tri.addTriangle (x - 6, (float) rulerTop, x + 6, (float) rulerTop, x, (float) rulerTop + 9.0f);
         g.setColour (colour::playhead);
-        g.fillPath (tri);
+        if (const auto* s = skin::active())
+            s->paintNeedleHead (g, x, (float) rulerTop + 8.0f);
+        else
+            g.fillPath (tri);
     }
 }
 
@@ -5130,7 +5260,7 @@ void PlaylistComponent::addSmallClip (SmallClips& batch, float physicalScale, co
         base = audioClipColour (song.channels[(std::size_t) c.channel]);
     }
     else
-        base = theme::tame (patternColour (song, c.pattern));
+        base = toned (patternColour (song, c.pattern));
 
     // round 190ig: an audio clip in FL's recipe in the Pattern layout (the same three colours a full clip has, so the
     // batch stays one fill per colour)
@@ -5270,7 +5400,7 @@ void PlaylistComponent::paintAudioClip (juce::Graphics& g, const Clip& c, juce::
         name << "  " << tr ("(channel at -inf dB)");
     // round 190ig (FM-21): FL's recipe in the Pattern layout — the channel's own colour for the header and the waveform,
     // the track's colour for the body; LYNX's recipe in the other layouts
-    const auto fl = flClipLook();
+    const auto fl = flClipLook() && skin::active() == nullptr; // (a drawn theme draws every clip in its own way)
     const auto band = fl && r.getHeight() + 1.0f < (float) flBandBelow;
     const auto look = fl ? theme::clipBody (juce::Colour (channel.colour), trackColourIn (song, c.track), ClipKind::audio, theme::ClipStyle::flTint)
                          : theme::ClipLook {};
@@ -5341,6 +5471,9 @@ void PlaylistComponent::paintAudioClip (juce::Graphics& g, const Clip& c, juce::
             juce::Rectangle<float> body;
             ~FlagsOnTop() { p.paintFileFlags (g, flags, body, false); }
         } flagsOnTop { *this, g, fileFlags, body };
+        const juce::Graphics::ScopedSaveState waveOnly (g); // (the block ends with the waveform)
+        if (const auto* s = skin::active())
+            s->clipToWaveColumns (g, wave);
         if (markers.size() >= 3)
         {
             for (std::size_t k = 0; k + 1 < markers.size(); ++k)
@@ -5489,7 +5622,7 @@ void PlaylistComponent::paintAudioClip (juce::Graphics& g, const Clip& c, juce::
 
 juce::Colour PlaylistComponent::audioClipColour (const ChannelDef& channel)
 {
-    return channel.colour != 0 ? theme::tame (juce::Colour (channel.colour)) : theme::colour::audioClip;
+    return channel.colour != 0 ? toned (juce::Colour (channel.colour)) : theme::colour::audioClip;
 }
 
 std::optional<theme::ClipLook> PlaylistComponent::simpleClipLook (const Clip& c) const
@@ -5506,7 +5639,7 @@ std::optional<theme::ClipLook> PlaylistComponent::simpleClipLook (const Clip& c)
         own = audioClipColour (song.channels[(std::size_t) c.channel]);
     }
     else if (c.pattern >= 0 && c.pattern < (int) song.patterns.size())
-        own = theme::tame (patternColour (song, c.pattern));
+        own = toned (patternColour (song, c.pattern));
     else
         return std::nullopt;
     return theme::clipBody (own, trackColourIn (song, c.track), c.kind, theme::ClipStyle::bandlabHue);
@@ -5523,7 +5656,7 @@ void PlaylistComponent::paintAutomationClip (juce::Graphics& g, const Clip& c, j
     const auto colour = automation.target.kind == AutomationTargetKind::none ? theme::colour::textDisabled
                                                                               : theme::colour::automation.withMultipliedSaturation (0.75f).withMultipliedBrightness (0.8f);
     // round 190ig (FM-22): in the Pattern layout FL's recipe in the clip's own colour (FL: its Automation Clip channel's)
-    const auto fl = flClipLook();
+    const auto fl = flClipLook() && skin::active() == nullptr; // (a drawn theme draws every clip in its own way)
     const auto band = fl && r.getHeight() + 1.0f < (float) flBandBelow;
     const auto look = fl ? theme::clipBody (juce::Colour (automation.colour), trackColourIn (song, c.track), ClipKind::automation, theme::ClipStyle::flTint)
                          : theme::ClipLook {};
@@ -8234,7 +8367,8 @@ void PlaylistComponent::mouseDown (const juce::MouseEvent& e)
             return;
         }
 
-        if (onLed && (flmods::popup (e.mods) || flmods::ctrl (e.mods)))
+        const auto onSoloBox = drawnHeader (track) && ! flmods::popup (e.mods) && trackSolo (track).contains (e.getPosition());
+        if (onSoloBox || (onLed && (flmods::popup (e.mods) || flmods::ctrl (e.mods))))
             engine.editSong ([track, count = numTracks()] (Song& s) {
                 noteedit::soloTrack (s, track, count, &flsettings::trackSoloMemory(), flsettings::options().restoreStateAfterSolo.load());
             });
@@ -11811,9 +11945,28 @@ void PlaylistComponent::paintSimpleHeaderControls (juce::Graphics& g, int t, juc
 int PlaylistComponent::simpleTrackHeight() { return simpleSizes().row; }
 int PlaylistComponent::simpleTwoRows() { return simpleSizes().twoRows; }
 
+// The drawn themes' track header: M, S and the arm dot at the right end (FL's header layout only; the Simple, linked and
+// Live headers keep theirs)
+bool PlaylistComponent::drawnHeader (int track) const
+{
+    return skin::active() != nullptr && flHeaders() && simpleInsert (track) <= 0;
+}
+
+// every other Playlist track switched off: what S leaves behind (FL keeps no solo state of its own)
+bool PlaylistComponent::othersSwitchedOff (int track) const
+{
+    const auto& song = engine.getSong();
+    for (int t = 0, n = numTracks(); t < n; ++t)
+        if (t != track && ! song.isTrackMuted (t))
+            return false;
+    return true;
+}
+
 juce::Rectangle<int> PlaylistComponent::trackLed (int track) const
 {
     const auto h = heightOf (track);
+    if (drawnHeader (track))
+        return { headerWidth - 55, trackToY (track) + h / 2 - juce::jmin (18, h - 2) / 2 - 1, 18, juce::jmin (18, h - 2) };
     if (simpleHeaders)
     {
         // the M button, in the first row (round 184a); round 190jc (SG-3): M then S, as BandLab, Live and most DAWs order
@@ -11987,6 +12140,8 @@ void PlaylistComponent::updateHeaderWidth()
 
 juce::Rectangle<int> PlaylistComponent::trackSolo (int track) const
 {
+    if (drawnHeader (track))
+        return noteedit::isFoldedAway (engine.getSong(), track) ? juce::Rectangle<int>() : trackLed (track).translated (21, 0);
     if (headerInsert (track) < 0 || noteedit::isFoldedAway (engine.getSong(), track)) // (round 190oo CS-24: an FL track's too)
         return {};
     if (simpleHeaders) // (round 190jc: right of M)
@@ -12751,6 +12906,8 @@ juce::Rectangle<int> PlaylistComponent::trackArm (int track) const
         return {}; // (a drum track is FL's audio track only to keep its insert: nothing to record on it)
     if (! simpleHeaders && simpleInsert (track) > 0 && ! trackheader::current().isShown (trackheader::Element::arm))
         return {}; // round 190ss (#300)
+    if (drawnHeader (track))
+        return { headerWidth - 14, trackLed (track).getCentreY() - 6, 12, 12 };
     const auto arrow = trackArrow (track);
     const auto solo = trackSolo (track);
     auto led = solo.isEmpty() ? trackLed (track) : solo.getX() < trackLed (track).getX() || trackLed (track).isEmpty() ? solo : trackLed (track); // (leftmost)
@@ -14004,7 +14161,9 @@ int PlaylistComponent::markerTagAt (int x, int y) const
 {
     // the tags hang at the bottom of the ruler (see paint); round 190ri (kainproctor): 3 px above the 11 px tag count too,
     // the right-click on a tag's top edge gave the ruler menu
-    if (y < rulerTop + timelineHeight - 14 || y >= headerHeight)
+    // (a drawn theme shows the plain markers as section boxes in the ruler's upper half)
+    const auto onSections = skin::active() != nullptr && y >= rulerTop && y < rulerTop + 12;
+    if ((y < rulerTop + timelineHeight - 14 && ! onSections) || y >= headerHeight)
         return -1;
     const auto& list = engine.getSong().markers();
     const auto f = theme::font (theme::type::caption, true);
@@ -14012,7 +14171,9 @@ int PlaylistComponent::markerTagAt (int x, int y) const
     {
         const auto mx = tickToX ((double) list[(std::size_t) i].tick);
         const auto width = (double) juce::GlyphArrangement::getStringWidthInt (f, markerLabel (list[(std::size_t) i])) + 8.0;
-        if (x >= mx - 2.0 && x <= mx + width)
+        const auto& m = list[(std::size_t) i];
+        const auto section = skin::active() != nullptr && ! m.isSignature() && m.action == 0;
+        if (x >= mx - 2.0 && x <= mx + width && (section || ! onSections))
             return i;
     }
     return -1;
@@ -20201,6 +20362,29 @@ bool PlaylistComponent::liveFrame (double nowMs)
 // Round 190w: FL 2026's track header levels (Playlist menu › View › Track headers [DFM] EEShowAudioTrackMetersAction
 // Checked=true, EEShowInstrumentTrackMetersAction unchecked; [SHOT] flgap190w/shots/fl p1-p3, b4, c4: a stereo peak
 // meter with hold lines in a narrow column right of the header, on every row height).
+// The drawn themes' headers show a level on every track that plays through one insert (worked out once per published song)
+int PlaylistComponent::drawnMeterInsert (int track) const
+{
+    const auto& song = engine.getSong();
+    if (drawnMeterStamp != engine.getPublishCount())
+    {
+        std::vector<bool> used;
+        for (const auto& c : song.playlist)
+        {
+            if (c.track >= (int) used.size())
+                used.resize ((std::size_t) c.track + 1);
+            used[(std::size_t) c.track] = true;
+        }
+        drawnMeterInserts.assign (used.size(), -1);
+        for (std::size_t t = 0; t < used.size(); ++t)
+            if (used[t])
+                if (const auto route = trackmodes::routeSummary (song, (int) t); route.inserts.size() == 1)
+                    drawnMeterInserts[t] = route.inserts.front();
+        drawnMeterStamp = engine.getPublishCount();
+    }
+    return track >= 0 && track < (int) drawnMeterInserts.size() ? drawnMeterInserts[(std::size_t) track] : -1;
+}
+
 int PlaylistComponent::meteredInsertOf (int track) const
 {
     trackmodes::HeaderOptions o;
@@ -20209,7 +20393,8 @@ int PlaylistComponent::meteredInsertOf (int track) const
     o.instrumentLevels = showInstrumentTrackLevels || (showAudioTrackLevels && liveHeaders()); // round 190zg-A (83dd16): Live meters every track
     if (noteedit::isFoldedAway (engine.getSong(), track))
         return -1;
-    return trackmodes::meteredInsert (engine.getSong(), track, o);
+    const auto insert = trackmodes::meteredInsert (engine.getSong(), track, o);
+    return insert < 0 && drawnHeader (track) ? drawnMeterInsert (track) : insert;
 }
 
 bool PlaylistComponent::updateMeterColumn()
@@ -21871,6 +22056,8 @@ bool PlaylistComponent::flHeaders() const noexcept
 
 int PlaylistComponent::flHeaderWidthNow() noexcept
 {
+    if (const auto* s = skin::active(); s != nullptr && flClipLook())
+        return s->playlistHeaderWidth();
     return flClipLook() ? flPatternHeaderWidth : flHeaderWidth;
 }
 
