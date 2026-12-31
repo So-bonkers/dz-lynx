@@ -54,7 +54,7 @@ struct Skin::IconCache
         float size = 20.0f; // the drawing's own canvas
     };
     juce::CriticalSection lock;
-    std::map<std::tuple<int, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>, Entry> entries;
+    std::map<std::tuple<std::string, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>, Entry> entries;
 };
 
 Skin::Skin (const themes::SkinData& d) : skinData (d), icons (std::make_unique<IconCache>()) {}
@@ -167,35 +167,45 @@ void Skin::text (juce::Graphics& g, const juce::String& s, float x, float baseli
 // --- icons ---------------------------------------------------------------------------------------
 bool Skin::icon (juce::Graphics& g, Icon which, juce::Rectangle<float> area, const themes::SkinIconRoles& r) const
 {
+    for (const auto& f : iconFiles)
+        if (f.icon == which)
+            return fileIcon (g, f.file, area, r);
+    return false;
+}
+
+bool Skin::namedIcon (juce::Graphics& g, const char* file, juce::Rectangle<float> area, Surface surface) const
+{
+    return fileIcon (g, file, area, surface == Surface::head ? skinData.head : surface == Surface::on ? skinData.on : skinData.panel);
+}
+
+bool Skin::fileIcon (juce::Graphics& g, const char* file, juce::Rectangle<float> area, const themes::SkinIconRoles& r) const
+{
     if (area.isEmpty())
         return false;
     const juce::ScopedLock lock (icons->lock);
-    const auto key = std::make_tuple ((int) which, r.ink, r.soft, r.now, r.sound, r.mark);
+    const auto key = std::make_tuple (std::string (file), r.ink, r.soft, r.now, r.sound, r.mark);
     auto it = icons->entries.find (key);
     if (it == icons->entries.end())
     {
         IconCache::Entry entry;
-        for (const auto& f : iconFiles)
-            if (f.icon == which)
+        {
+            auto svg = svgSource (file);
+            // the set is drawn in the Kattha cabinet's role colours: each becomes the theme's
+            const std::pair<const char*, std::uint32_t> roles[] { { "#eae4cf", r.ink }, { "#9b8162", r.soft }, { "#fe612a", r.now },
+                                                                  { "#58f7c0", r.sound }, { "#f3d798", r.mark } };
+            // (two passes through placeholders: a theme's colour may be another role's source colour)
+            for (int i = 0; i < 5; ++i)
+                svg = svg.replace (roles[i].first, "@role" + juce::String (i), true);
+            for (int i = 0; i < 5; ++i)
+                svg = svg.replace ("@role" + juce::String (i), "#" + juce::Colour (roles[i].second).toDisplayString (false));
+            if (auto xml = juce::parseXML (svg))
             {
-                auto svg = svgSource (f.file);
-                // the set is drawn in the Kattha cabinet's role colours: each becomes the theme's
-                const std::pair<const char*, std::uint32_t> roles[] { { "#eae4cf", r.ink }, { "#9b8162", r.soft }, { "#fe612a", r.now },
-                                                                      { "#58f7c0", r.sound }, { "#f3d798", r.mark } };
-                // (two passes through placeholders: a theme's colour may be another role's source colour)
-                for (int i = 0; i < 5; ++i)
-                    svg = svg.replace (roles[i].first, "@role" + juce::String (i), true);
-                for (int i = 0; i < 5; ++i)
-                    svg = svg.replace ("@role" + juce::String (i), "#" + juce::Colour (roles[i].second).toDisplayString (false));
-                if (auto xml = juce::parseXML (svg))
-                {
-                    const auto box = juce::StringArray::fromTokens (xml->getStringAttribute ("viewBox"), " ", "");
-                    if (box.size() == 4)
-                        entry.size = juce::jmax (box[2].getFloatValue(), box[3].getFloatValue());
-                    entry.drawable = juce::Drawable::createFromSVG (*xml);
-                }
-                break;
+                const auto box = juce::StringArray::fromTokens (xml->getStringAttribute ("viewBox"), " ", "");
+                if (box.size() == 4)
+                    entry.size = juce::jmax (box[2].getFloatValue(), box[3].getFloatValue());
+                entry.drawable = juce::Drawable::createFromSVG (*xml);
             }
+        }
         it = icons->entries.emplace (key, std::move (entry)).first;
     }
     if (it->second.drawable == nullptr)

@@ -27,6 +27,15 @@ void MixerStrips::syncA11yStrips()
         const auto own = lynx::utf8text::toJuce (engine.getSong().mixer[(std::size_t) t].name).trim();
         return own.isNotEmpty() ? own : t == 0 ? tr ("Master") : tr ("Insert {0}", { juce::String (t) });
     };
+    // a drawn theme's strips have two send knobs more; the stand-ins are made again when the look changes
+    const auto parts = skin::active() != nullptr ? std::vector<Part> { Part::fader, Part::pan, Part::sendA, Part::sendB }
+                                                 : std::vector<Part> { Part::fader, Part::pan };
+    if (! a11yStrips.empty() && a11yStrips.front()->children.size() != parts.size())
+    {
+        for (auto& proxy : a11yStrips)
+            removeChildComponent (proxy.get());
+        a11yStrips.clear();
+    }
     while ((int) a11yStrips.size() > count)
     {
         removeChildComponent (a11yStrips.back().get());
@@ -69,7 +78,7 @@ void MixerStrips::syncA11yStrips()
         };
         s.selected = [this, t] { return std::find (selection.begin(), selection.end(), t) != selection.end(); };
         auto proxy = std::make_unique<a11y::Proxy> (s, true);
-        for (const auto part : { Part::fader, Part::pan })
+        for (const auto part : parts)
         {
             a11y::Spec knob;
             knob.role = juce::AccessibilityRole::slider;
@@ -108,10 +117,17 @@ void MixerStrips::syncA11yStrips()
             continue;
         const auto bounds = juce::Rectangle<int> (x, 0, juce::jmax (1, stripWidthOf (t)), juce::jmax (1, getHeight()));
         proxy.setBounds (bounds);
-        if (proxy.children.size() == 2)
+        if (proxy.children.size() >= 2)
         {
             proxy.children[0]->setBounds (faderArea (t) - bounds.getPosition());
             proxy.children[1]->setBounds (panArea (t) - bounds.getPosition());
+        }
+        for (std::size_t i = 2; i < proxy.children.size(); ++i) // the send knobs: none on a strip without them
+        {
+            const auto area = skinStrip (t);
+            const auto knob = i == 2 ? area.sendA : area.sendB;
+            proxy.children[i]->setVisible (! knob.isEmpty());
+            proxy.children[i]->setBounds (knob - bounds.getPosition());
         }
     }
 }

@@ -1128,6 +1128,12 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
     workspace.setContent (Panel::pianoRoll, pianoRoll, "Piano roll", Icon::pianoRoll);
     workspace.setContent (Panel::mixer, mixer, "Mixer", Icon::mixer);
     workspace.setContent (Panel::browser, browser, "Browser", Icon::browser);
+    browser.onSkinChanged = [this] { // (a drawn theme's Browser options button lives in the title bar)
+        auto* tools = browser.titleToolsFor();
+        workspace.setTitleAccessory (Panel::browser, tools, tools != nullptr ? BrowserComponent::titleToolsWidth() : 0);
+        browser.resized();
+    };
+    browser.onSkinChanged();
     workspace.setTitleTooltip (Panel::channelRack, tr ("Shift+wheel here changes the pattern"));
     // FL keeps the channel filter, the global swing and the graph editor switch in the rack's title bar
     rackFilterBox.text = rack.filterName();

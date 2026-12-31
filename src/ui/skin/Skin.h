@@ -4,6 +4,8 @@
 
 #include <memory>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "core/ThemeSkin.h"
 #include "ui/Icons.h"
@@ -63,6 +65,29 @@ struct RackMetrics
     int top = 16, foot = 18; // the beat numbers above the rows; the add-channel line under them
 };
 
+// --- mixer strips -------------------------------------------------------------------------------
+// What a strip holds: the Master (scale labels, "Balance"), an insert with two send knobs (the return inserts), or an
+// insert with its pan only (a return itself, a song without returns, a narrow layout)
+enum class StripKind { master, sending, plain };
+
+// Where a strip's parts go, relative to the strips component. Drawing, mouse hit areas and accessibility all read this.
+// An empty rectangle: that part is left out at this size.
+struct StripLayout
+{
+    juce::Rectangle<int> strip, plate, input, fx, pan, sendA, sendB, fader, meter, scale, gain, peak, correlation, mute, solo, arm;
+    juce::Point<float> panKnob, sendAKnob, sendBKnob;
+    float panRadius = 8.0f, sendRadius = 6.5f;
+    int labelBaseline = 0; // under the knobs (0: left out)
+    bool scaleLabels = false;
+};
+
+// Fixed sizes of a strip
+struct StripMetrics
+{
+    static constexpr int fxRow = 16;   // one effect line
+    static constexpr int bottomPad = 3;
+};
+
 class Skin
 {
 public:
@@ -83,6 +108,8 @@ public:
     // The icon in the surface's colour roles, fitted into `area`. False: the set has no such icon.
     bool icon (juce::Graphics& g, Icon which, juce::Rectangle<float> area, Surface surface) const;
     bool icon (juce::Graphics& g, Icon which, juce::Rectangle<float> area, const themes::SkinIconRoles& roles) const;
+    // a drawing of the set that no LYNX icon stands for (a file of resources/skin/icons)
+    bool namedIcon (juce::Graphics& g, const char* file, juce::Rectangle<float> area, Surface surface) const;
     // icons::draw with a colour: a neutral text colour gives the multi-colour icon, the on-accent ink the "on" one, any
     // other (a state colour: recording red, disabled) the whole icon in that colour
     bool tintedIcon (juce::Graphics& g, Icon which, juce::Rectangle<float> area, juce::Colour colour) const;
@@ -144,6 +171,47 @@ public:
                               bool selected, bool hovered) const;
     virtual void paintGraphBox (juce::Graphics& g, juce::Rectangle<float> r) const; // a grid behind a curve
 
+    // strip widths and the gap between strips (the mock-up's "Wide"; `layout` is mixerlayout::Layout as a number)
+    virtual float mixerStripWidth (int layout) const;
+    virtual float mixerMasterWidth (int layout) const;
+    virtual float mixerStripGap() const { return 2.6f; }
+    // the layout of a strip `width` x `height` whose left edge is at x. Parts are left out, in this order, as the strip
+    // gets shorter: knob labels, the second effect line, the first effect line, the level read-outs; below
+    // mixerStripLeastHeight() the Mixer scrolls. A taller strip lists more effects and lengthens the fader.
+    virtual StripLayout mixerStripLayout (int x, int width, int height, StripKind kind, bool correlationBar) const;
+    virtual int mixerStripLeastHeight() const { return 138; }
+    virtual void paintStrip (juce::Graphics& g, const StripLayout& l, bool selected, bool inSelection, bool hovered) const;
+    // the number and name band with the track's colour on top
+    virtual void paintStripPlate (juce::Graphics& g, const StripLayout& l, juce::Colour track, const juce::String& number,
+                                  const juce::String& name, bool selected, bool muted, int numberInset) const;
+    // one effect line (`name` empty: "Empty", `emptyText` from the caller's translation)
+    virtual void paintStripFx (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& name, const juce::String& emptyText,
+                               bool playing, bool hovered) const;
+    virtual juce::Colour mixerSendTint (int which) const;
+    virtual void paintMixerKnob (juce::Graphics& g, juce::Point<float> centre, float radius, float value, bool bipolar, juce::Colour tint,
+                                 bool enabled) const;
+    // the fader's slot and cap in `r` (its travel); `state`: a colour for the selected / armed cap (transparent: none)
+    virtual void paintStripFader (juce::Graphics& g, juce::Rectangle<float> r, float value, juce::Colour state, bool muted) const;
+    // ticks (and on the Master their dB values) at `marks`, each a height (0..1 of `r`, from the bottom) and its text
+    virtual void paintStripScale (juce::Graphics& g, juce::Rectangle<float> r, const std::vector<std::pair<float, juce::String>>& marks,
+                                  bool labels) const;
+    // one meter column. `lit` false: the unlit column; true: only what the level lights, over it. 0 dB sits at `zero`,
+    // -6 dB at `warm` (heights 0..1)
+    virtual void paintStripMeter (juce::Graphics& g, juce::Rectangle<float> r, float level, float peakHold, float warm, float zero,
+                                  bool lit, bool clipped, bool silenced) const;
+    // "M", "S" or the arm button (`letter` empty: a dot); `lamp` the lit colour
+    virtual void paintStripButton (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& letter, bool on, juce::Colour lamp,
+                                   bool hovered, bool enabled) const;
+
+    // --- browser (ui/skin/SkinBrowser.cpp) ------------------------------------------------------
+    // a tab of the Browser (`file`: its icon, of resources/skin/icons)
+    virtual void paintBrowserTab (juce::Graphics& g, juce::Rectangle<float> r, const char* file, bool on, bool hovered) const;
+    virtual void paintSearchBox (juce::Graphics& g, juce::Rectangle<float> r, bool focused) const; // with its magnifier
+    virtual void paintBrowserBranch (juce::Graphics& g, float x, float y, bool open) const;
+    virtual void paintRowWave (juce::Graphics& g, float x, float centreY, const float* peaks, int count, juce::Colour c) const;
+    virtual void paintPreviewBox (juce::Graphics& g, juce::Rectangle<float> r) const;
+    virtual void paintPreviewWave (juce::Graphics& g, juce::Rectangle<float> r, const float* peaks, int count, float from, float to) const;
+
     // --- channel rack (ui/skin/SkinRack.cpp) ----------------------------------------------------
     virtual RackMetrics rackMetrics() const { return {}; }
     virtual void paintRackName (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour channel, const juce::String& name, bool selected,
@@ -168,6 +236,7 @@ public:
     virtual void paintKey (juce::Graphics& g, juce::Rectangle<float> r, int key, bool lit, const juce::String& label) const;
 
 private:
+    bool fileIcon (juce::Graphics& g, const char* file, juce::Rectangle<float> area, const themes::SkinIconRoles& roles) const;
     const themes::SkinData& skinData;
     struct IconCache;
     std::unique_ptr<IconCache> icons;

@@ -321,6 +321,11 @@ public:
     static juce::String generatorRowHint (bool simpleLayout);
 
     void resized() override;
+    void lookAndFeelChanged() override;
+    // A drawn theme's tool for the panel's title bar (nullptr under LYNX's own look); onSkinChanged: it came or went
+    juce::Component* titleToolsFor();
+    static int titleToolsWidth();
+    std::function<void()> onSkinChanged;
 
     // --snapshot: the tree is listed synchronously; kept for the snapshot code
     void waitForListing (int timeoutMs);
@@ -628,6 +633,13 @@ private:
     juce::File previewedFile; // the sample last sent to the preview player
     bool isPreviewPlaying() const;
 
+    class TitleTools;
+    std::unique_ptr<juce::Component> titleTools;
+    void applySkin();
+    void resizedSkin();
+    bool wasSkinned = false;
+    juce::Font stockSearchFont { juce::FontOptions() };
+    juce::Rectangle<int> searchFrame; // a drawn theme's search box
     std::unique_ptr<FileTree> tree, results;
     std::unique_ptr<juce::Viewport> treeView, resultsView;
     std::unique_ptr<PreviewStrip> strip;
