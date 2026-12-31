@@ -102,6 +102,13 @@
 
 namespace lynx
 {
+namespace
+{
+// no part here: far from every strip, so an expanded().contains() test cannot find it
+const juce::Rectangle<int> noPart (-1000, -1000, 0, 0);
+juce::Rectangle<int> orNone (juce::Rectangle<int> r) { return r.isEmpty() ? noPart : r; }
+} // namespace
+
 // round 190zg-b (K-consistency ea7f32): "\t" + the live key map's key of a Mixer action for a menu row ("" when unbound),
 // so a remap shows in the track menu (it read FL's default keys)
 static juce::String mixerKey (const char* actionId)
@@ -469,7 +476,8 @@ MixerStrips::~MixerStrips()
 
 void MixerStrips::setVisibleHeight (int height)
 {
-    visibleHeight = juce::jmax (300, height);
+    const auto* drawn = skin::active();
+    visibleHeight = juce::jmax (drawn != nullptr ? drawn->mixerStripLeastHeight() + skin::StripMetrics::bottomPad : 300, height);
     updateSize();
 }
 
@@ -527,7 +535,8 @@ void MixerStrips::layoutStrips()
                 if (const auto bus = mixerops::groupBus (song, mixerops::groupOf (song, t)); bus > 0)
                     foldHead[(std::size_t) bus] = true;
     }
-    if (const auto c = mixerops::currentTrack (song); c > 0) // round 190mv: FL's Current track has its own strip
+    // round 190mv: FL's Current track has its own strip (a drawn theme shows it as the insert it is)
+    if (const auto c = mixerops::currentTrack (song); c > 0 && skin::active() == nullptr)
         hidden[(std::size_t) c] = true;
     dockGaps.clear();
     separatorLines.clear();
@@ -540,7 +549,11 @@ void MixerStrips::layoutStrips()
     bedX = hiddenX; // (round 190ya)
     currentX = hiddenX;
 
-    int x = 4;
+    const auto drawn = skin::active() != nullptr;
+    skinReturns.clear();
+    if (drawn)
+        findReturns();
+    int x = drawn ? 0 : 4; // (the frame's own border is the mock-up's gap)
     bool any = false, afterMaster = false;
     for (auto dock : { MixerDock::left, MixerDock::middle, MixerDock::right })
     {
@@ -569,9 +582,9 @@ void MixerStrips::layoutStrips()
                 separatorLines.push_back ({ x + separatorGap / 2 - 3, dock });
                 x += separatorGap;
             }
-            else if (afterMaster)
+            else if (afterMaster && ! drawn) // (the drawn pitch carries the Master's gap)
                 x += 8;
-            if (t == 0) // FL's Current track: the leftmost strip, left of the Master (round 190mv, DF-82)
+            if (t == 0 && ! drawn) // FL's Current track: the leftmost strip, left of the Master (round 190mv, DF-82)
             {
                 currentX = x;
                 x += stripWidthOf (currentStrip) + 4;
@@ -581,7 +594,7 @@ void MixerStrips::layoutStrips()
                 for (std::size_t i = 0; i < song.vcas.size(); ++i)
                 {
                     vcaXs.push_back (x);
-                    x += spec().stripWidth;
+                    x += drawn ? stripWidthOf (vcaStrip ((int) i)) : spec().stripWidth;
                 }
                 x += 8;
             }
@@ -614,7 +627,7 @@ void MixerStrips::layoutStrips()
         }
         if (dock == MixerDock::middle) // the "+" button ends the middle block
         {
-            if (afterMaster)
+            if (afterMaster && ! drawn)
                 x += 8;
             stripXs[(std::size_t) tracks] = x;
             x += spec().stripWidth;
@@ -788,6 +801,8 @@ int MixerStrips::trackAt (int x) const noexcept
 
 int MixerStrips::laneTop() const noexcept
 {
+    if (skin::active() != nullptr && ! routingShown())
+        return getHeight();
     return getHeight() - laneHeight;
 }
 
@@ -819,6 +834,22 @@ MixerStrips::Rows MixerStrips::rows() const noexcept
     const auto& sp = spec();
     const auto compact = mixerlayout::isCompact (layout);
     Rows r;
+    if (skin::active() != nullptr) // the rows the side panels (loudness, phase) read; the strips use skinStrip()
+    {
+        const auto l = skinStrip (0);
+        r.header = 26;
+        r.knobsTop = l.pan.getY();
+        r.knobsHeight = l.pan.getHeight();
+        r.buttonsTop = l.mute.getY();
+        r.buttonsHeight = l.mute.getHeight();
+        r.faderTop = l.fader.getY();
+        r.faderBottom = l.fader.getBottom();
+        r.readoutHeight = 16;
+        r.armY = l.arm.getY();
+        r.insertsTop = l.fx.getY();
+        r.insertsHeight = l.fx.getHeight();
+        return r;
+    }
     r.header = sp.verticalName ? 38 : 54;
     // the vertical name column takes what the fader can spare (FL's runs the strip's upper part). Round 190ye (ledger
     // C-mixer 12da05, X3: "In..t 1", "M..ter", "V..als" at the default docked size): FL 2026 on screen (190ye raw/f08) keeps
@@ -883,6 +914,8 @@ MixerStrips::Rows MixerStrips::rows() const noexcept
 
 juce::Rectangle<int> MixerStrips::foldArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return { stripX (t) + 2, 6, 12, 16 };
     // the chevron on a group's first strip (round 177a), left of the icon (round 190qw: it was drawn over the record-arm dot
     // left of the number)
     return { stripX (t) + 1, rows().iconY, 12, 16 };
@@ -1230,6 +1263,15 @@ void MixerStrips::showVcaMenu (int i)
 
 void MixerStrips::paintVcaMeter (juce::Graphics& g, int i) const
 {
+    if (const auto* drawn = skin::active())
+    {
+        const auto area = meterArea (vcaStrip (i));
+        for (int ch = 0; ch < 2; ++ch)
+            drawn->paintStripMeter (g, area.withX (area.getX() + ch * (area.getWidth() / 2)).withWidth (area.getWidth() / 2).toFloat(),
+                                    meterPosition (vcaMeter (i, ch)), 0.0f, meterPosition (juce::Decibels::decibelsToGain (-6.0f)),
+                                    meterPosition (1.0f), true, false, false);
+        return;
+    }
     using namespace theme;
     const auto& sp = spec();
     const auto meters = meterArea (vcaStrip (i));
@@ -1518,11 +1560,15 @@ void MixerStrips::paintVcaStrip (juce::Graphics& g, int i)
 
 juce::Rectangle<int> MixerStrips::headerArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return skinStrip (t).plate;
     return { stripX (t), 0, stripWidthOf (t) - spec().gap, rows().header };
 }
 
 juce::Rectangle<int> MixerStrips::nameArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return skinStrip (t).plate;
     const auto r = rows();
     const auto w = stripWidthOf (t) - spec().gap;
     if (r.nameHeight <= 0) // Extra large: the name row of the header
@@ -1559,6 +1605,8 @@ bool MixerStrips::linkedToAudioTrack (const Song& song, int t) const
 
 juce::Rectangle<int> MixerStrips::iconArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return noPart;
     const auto w = stripWidthOf (t) - spec().gap;
     const auto size = juce::jmin (16, w - 2);
     return { stripX (t) + (w - size) / 2, rows().iconY, size, size };
@@ -1566,6 +1614,8 @@ juce::Rectangle<int> MixerStrips::iconArea (int t) const
 
 juce::Rectangle<int> MixerStrips::armArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return orNone (skinStrip (t).arm);
     const auto r = rows();
     if (r.armY >= 0)
     {
@@ -1577,23 +1627,37 @@ juce::Rectangle<int> MixerStrips::armArea (int t) const
 
 juce::Rectangle<int> MixerStrips::effectSlotsIcon (int t) const
 {
+    if (skin::active() != nullptr)
+        return noPart;
     const auto w = stripWidthOf (t) - spec().gap;
     return { stripX (t) + (w - 14) / 2, rows().iconsTop + (iconPitch - 14) / 2, 14, 14 };
 }
 
 juce::Rectangle<int> MixerStrips::latencyIcon (int t) const
 {
+    if (skin::active() != nullptr) // only marked while the insert has a latency
+    {
+        const auto& mixer = engine.getSong().mixer;
+        const auto l = skinStrip (t);
+        const auto latent = t > 0 && t < (int) mixer.size()
+                            && (std::abs (trackLatencyMs (engine, t)) >= 0.005 || mixer[(std::size_t) t].latencyMs != 0.0f);
+        return latent ? juce::Rectangle<int> (l.strip.getRight() - 13, l.pan.getY() - 1, 11, 11) : noPart;
+    }
     return effectSlotsIcon (t).withY (rows().clockTop + (iconPitch - 14) / 2); // (round 190to: its own row, Extra large)
 }
 
 juce::Rectangle<int> MixerStrips::inputArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return orNone (skinStrip (t).input);
     // a thin level bar under the header (inserts with an input source)
     return { stripX (t) + 3, rows().header - 3, stripWidthOf (t) - spec().gap - 6, 3 };
 }
 
 juce::Rectangle<int> MixerStrips::panArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return orNone (skinStrip (t).pan);
     const auto r = rows();
     const auto& sp = spec();
     const auto w = stripWidthOf (t) - sp.gap;
@@ -1606,6 +1670,8 @@ juce::Rectangle<int> MixerStrips::panArea (int t) const
 
 juce::Rectangle<int> MixerStrips::stereoArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return noPart;
     const auto r = rows();
     const auto& sp = spec();
     const auto w = stripWidthOf (t) - sp.gap;
@@ -1621,6 +1687,13 @@ juce::Rectangle<int> MixerStrips::stereoArea (int t) const
 // light blue (#7CCFFE) when on; a click toggles them. Only where the strip leaves room beside the knob.
 juce::Rectangle<int> MixerStrips::invertIcon (int t) const
 {
+    if (skin::active() != nullptr) // only marked while the polarity is reversed
+    {
+        const auto& mixer = engine.getSong().mixer;
+        const auto l = skinStrip (t);
+        const auto on = t >= 0 && t < (int) mixer.size() && mixer[(std::size_t) t].invertPhase;
+        return on ? juce::Rectangle<int> (l.strip.getX() + 2, l.pan.getY() - 1, 11, 13) : noPart;
+    }
     const auto a = stereoArea (t);
     const auto& sp = spec();
     const auto knob = sp.stackedKnobs ? sp.knobSize - 6 : 22;
@@ -1633,12 +1706,21 @@ juce::Rectangle<int> MixerStrips::invertIcon (int t) const
 
 juce::Rectangle<int> MixerStrips::swapIcon (int t) const
 {
+    if (skin::active() != nullptr)
+    {
+        const auto& mixer = engine.getSong().mixer;
+        const auto l = skinStrip (t);
+        const auto on = t >= 0 && t < (int) mixer.size() && mixer[(std::size_t) t].swapChannels;
+        return on ? juce::Rectangle<int> (l.strip.getX() + 2, l.pan.getY() + 14, 11, 13) : noPart;
+    }
     const auto i = invertIcon (t);
     return i.isEmpty() ? i : i.translated (0, 12);
 }
 
 juce::Rectangle<int> MixerStrips::muteArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return orNone (skinStrip (t).mute);
     const auto r = rows();
     const auto w = stripWidthOf (t) - spec().gap;
     if (mixerlayout::isCompact (layout))
@@ -1650,6 +1732,8 @@ juce::Rectangle<int> MixerStrips::muteArea (int t) const
 
 juce::Rectangle<int> MixerStrips::soloArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return orNone (skinStrip (t).solo);
     const auto r = rows();
     const auto w = stripWidthOf (t) - spec().gap;
     if (mixerlayout::isCompact (layout))
@@ -1659,6 +1743,8 @@ juce::Rectangle<int> MixerStrips::soloArea (int t) const
 
 juce::Rectangle<int> MixerStrips::faderArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return skinStrip (t).fader;
     const auto r = rows();
     const auto inset = mixerlayout::isCompact (layout) ? 1 : 5;
     return { stripX (t) + inset, r.faderTop, stripWidthOf (t) - spec().gap - 2 * inset, r.faderBottom - r.faderTop };
@@ -1666,13 +1752,27 @@ juce::Rectangle<int> MixerStrips::faderArea (int t) const
 
 juce::Rectangle<int> MixerStrips::meterArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return skinStrip (t).meter;
     return faderArea (t).withWidth (spec().meterWidth * 2 + 2);
 }
 
 // Round 190qh (D2-MX3, D2-VF5): under the dB read-out, as wide as the strip's plate (the meters alone are too narrow for
 // a number), the correlation bar first, then the peak value box
+// one of a strip's two meter columns
+juce::Rectangle<int> MixerStrips::meterBar (int t, int channel) const
+{
+    const auto meters = meterArea (t);
+    if (skin::active() != nullptr)
+        return { meters.getX() + channel * (meters.getWidth() / 2), meters.getY(), meters.getWidth() / 2, meters.getHeight() };
+    const auto width = spec().meterWidth;
+    return { meters.getX() + channel * (width + 2), meters.getY(), width, meters.getHeight() };
+}
+
 juce::Rectangle<int> MixerStrips::correlationArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return showCorrelation ? skinStrip (t).correlation : juce::Rectangle<int>();
     if (! showCorrelation)
         return {};
     const auto r = rows();
@@ -1682,6 +1782,8 @@ juce::Rectangle<int> MixerStrips::correlationArea (int t) const
 
 juce::Rectangle<int> MixerStrips::peakValueArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return skinStrip (t).peak;
     if (! showPeakValues)
         return {};
     const auto r = rows();
@@ -1691,6 +1793,8 @@ juce::Rectangle<int> MixerStrips::peakValueArea (int t) const
 
 juce::Rectangle<int> MixerStrips::grArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return meterArea (t).withX (meterArea (t).getX() - 4).withWidth (3);
     // in the gap between the meters and the fader (compact layouts have none: over the right meter's edge)
     const auto meters = meterArea (t);
     return mixerlayout::isCompact (layout) ? meters.withTrimmedLeft (meters.getWidth() - 2) : meters.withX (meters.getRight() + 1).withWidth (3);
@@ -1717,22 +1821,30 @@ float MixerStrips::gainReduction (int t) const
 
 juce::Rectangle<int> MixerStrips::faderRail (int t) const
 {
+    if (skin::active() != nullptr)
+        return faderArea (t);
     return faderArea (t).withTrimmedLeft (spec().meterWidth * 2 + (mixerlayout::isCompact (layout) ? 3 : 6) + (t == 0 ? masterScaleWidth : 0));
 }
 
 juce::Rectangle<int> MixerStrips::routeArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return routingShown() ? juce::Rectangle<int> (stripX (t) + 5, laneTop() + 2, skinWidth (t) - 10, switchHeight) : noPart;
     const auto inset = mixerlayout::isCompact (layout) ? 1 : 5;
     return { stripX (t) + inset, laneTop() + 2, stripWidthOf (t) - spec().gap - 2 * inset, switchHeight };
 }
 
 juce::Rectangle<int> MixerStrips::arrowArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return noPart;
     return { stripX (t), laneTop() - arrowRowHeight - 2, stripWidthOf (t) - spec().gap, arrowRowHeight };
 }
 
 juce::Rectangle<int> MixerStrips::insertsArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return t < 0 || t >= (int) engine.getSong().mixer.size() || isFoldTab (t) ? juce::Rectangle<int>() : skinStrip (t).fx;
     const auto r = rows();
     if (r.insertsHeight <= 0 || t < 0 || t >= (int) engine.getSong().mixer.size() || isFoldTab (t))
         return {};
@@ -1764,7 +1876,9 @@ int MixerStrips::insertsItemAt (int t, juce::Point<int> p) const
         return -1;
     const auto effects = (int) engine.getSong().mixer[(std::size_t) t].effects.size();
     const auto geo = insertsGeometry();
-    return stripinserts::itemAt (geo, effects, insertsFirst (t), stripinserts::rowsThatFit (geo, box.getHeight()), p.y - box.getY());
+    const auto item = stripinserts::itemAt (geo, effects, insertsFirst (t), stripinserts::rowsThatFit (geo, box.getHeight()), p.y - box.getY());
+    // (a drawn theme shows every row below the effects as "Empty": each adds one)
+    return item == -1 && skin::active() != nullptr && effects < maxEffectSlots ? trackinserts::addRow : item;
 }
 
 void MixerStrips::paintStripInserts (juce::Graphics& g, int t)
@@ -2036,6 +2150,8 @@ bool MixerStrips::insertsWheel (const juce::MouseEvent& e, float deltaY)
 
 juce::Rectangle<int> MixerStrips::sendArea (int t) const
 {
+    if (skin::active() != nullptr)
+        return routingShown() ? juce::Rectangle<int> (stripX (t), laneTop() + 2 + switchHeight, skinWidth (t), sendKnobHeight) : noPart;
     return { stripX (t), laneTop() + 2 + switchHeight, stripWidthOf (t) - spec().gap, sendKnobHeight };
 }
 
@@ -2059,6 +2175,8 @@ juce::Point<int> MixerStrips::wheelScrollPointForPerf (juce::Point<int> preferre
 
 MixerStrips::Part MixerStrips::partAt (int t, juce::Point<int> p) const
 {
+    if (skin::active() != nullptr)
+        return skinPartAt (t, p);
     const auto& song = engine.getSong();
 
     if (t == (int) song.mixer.size())
@@ -2120,6 +2238,8 @@ juce::Rectangle<int> MixerStrips::tipArea (Part part, int t) const
     switch (part)
     {
         case Part::pan: return panArea (t);
+        case Part::sendA: return skinStrip (t).sendA;
+        case Part::sendB: return skinStrip (t).sendB;
         case Part::stereo: return stereoArea (t);
         case Part::send: return sendArea (t);
         case Part::route: return routeArea (t);
@@ -2219,6 +2339,8 @@ void MixerStrips::mouseExit (const juce::MouseEvent&)
 void MixerStrips::paint (juce::Graphics& g)
 {
     const uitrace::Scope trace ("MixerStrips paint", true, g.getClipBounds());
+    if (skin::active() != nullptr)
+        return paintSkin (g);
     using namespace theme;
     const auto& song = engine.getSong();
     const auto tracks = (int) song.mixer.size();
@@ -3257,7 +3379,7 @@ void MixerStrips::mouseDown (const juce::MouseEvent& e)
     else if (selected != t)
         setSelection (selection, t);
 
-    if (part == Part::pan || part == Part::fader || part == Part::stereo)
+    if (part == Part::pan || part == Part::fader || part == Part::stereo || part == Part::sendA || part == Part::sendB)
     {
         if (flmods::popup (e.mods))
         {
@@ -3354,6 +3476,15 @@ void MixerStrips::mouseDown (const juce::MouseEvent& e)
             }
 
             drag.begin (e, dragStartValue);
+            showTip (part, t, false);
+            return;
+
+        case Part::sendA:
+        case Part::sendB:
+            dragPart = part;
+            dragTrack = t;
+            drag.begin (e, valueOf (part, t));
+            groupStart.clear();
             showTip (part, t, false);
             return;
 
@@ -3513,6 +3644,16 @@ ui::ValueSpec MixerStrips::specFor (Part part, int t) const
     };
     const auto name = nameOf (t);
 
+    if (part == Part::sendA || part == Part::sendB)
+    {
+        const auto to = sendTarget (part);
+        auto spec = sendSpec (name + juce::String::fromUTF8 (" \xe2\x86\x92 ") + nameOf (to) + " - "
+                              + (song.sendPre (t, to) ? tr ("Send level (pre-fader)") : tr ("Send level")));
+        spec.defaultValue = 0.0f;
+        spec.target = AutomationTarget { AutomationTargetKind::mixerSend, t, to };
+        return spec;
+    }
+
     if (part == Part::pan)
     {
         auto spec = ui::panSpec (name + " - " + tr ("Pan"));
@@ -3552,6 +3693,11 @@ double MixerStrips::valueOf (Part part, int t) const
     {
         return faderPosition (song.routeLevel (selected, t));
     }
+    if (part == Part::sendA || part == Part::sendB)
+    {
+        const auto to = sendTarget (part);
+        return to >= 0 && song.routes (t, to) ? faderPosition (song.routeLevel (t, to)) : 0.0f;
+    }
 
     return part == Part::pan ? track.pan : part == Part::stereo ? track.stereo : track.volume;
 }
@@ -3571,6 +3717,20 @@ void MixerStrips::setValue (Part part, int t, double value)
     if (part == Part::stereo)
     {
         engine.editLevels ([t, v = (float) value] (Song& s) { s.mixer[(std::size_t) t].stereo = v; });
+        return;
+    }
+
+    if (part == Part::sendA || part == Part::sendB) // a drawn theme's send knobs: the first turn makes the send
+    {
+        const auto to = sendTarget (part);
+        if (to < 0 || (! engine.getSong().routes (t, to) && (value <= 0.0 || ! engine.getSong().canRoute (t, to))))
+            return;
+        engine.editSong ([t, to, gain = faderGain ((float) value)] (Song& s) {
+            if (s.routes (t, to))
+                s.setRouteLevel (t, to, gain);
+            else
+                s.setRoute (t, to, true, gain);
+        });
         return;
     }
 
@@ -3889,7 +4049,8 @@ void MixerStrips::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWh
     // (a spin that is scrolling the strips goes on scrolling over the faders and knobs, round 169c)
     // (issue #302, round 190sr: and only when the wheel may turn knobs; else it scrolls the strips)
     if (t >= 0 && t < (int) engine.getSong().mixer.size() && ! ui::wheelScrolling() && ui::wheelTurnsKnobs (e))
-        if (const auto part = partAt (t, e.getPosition()); part == Part::pan || part == Part::fader || part == Part::stereo || part == Part::send)
+        if (const auto part = partAt (t, e.getPosition()); part == Part::pan || part == Part::fader || part == Part::stereo || part == Part::send
+                                                            || part == Part::sendA || part == Part::sendB)
         {
             if (const auto v = ui::wheelValue (valueOf (part, t), e, wheel, specFor (part, t)))
             {
@@ -3949,7 +4110,8 @@ ui::Hint MixerStrips::hintAt (juce::Point<int> p)
         }
         return h;
     }
-    const auto active = dragPart == Part::pan || dragPart == Part::fader || dragPart == Part::stereo || dragPart == Part::send;
+    const auto active = dragPart == Part::pan || dragPart == Part::fader || dragPart == Part::stereo || dragPart == Part::send
+                        || dragPart == Part::sendA || dragPart == Part::sendB;
     const auto t = active ? dragTrack : trackAt (p.x);
     const auto& song = engine.getSong();
     ui::Hint h;
@@ -4016,6 +4178,8 @@ ui::Hint MixerStrips::hintAt (juce::Point<int> p)
         case Part::pan:
         case Part::stereo:
         case Part::send:
+        case Part::sendA:
+        case Part::sendB:
             return ui::valueHint (specFor (part, t), valueOf (part, t), gesture);
         case Part::mute:
             h.text = name + " - " + tr ("Click: mute.  Right-click or Ctrl+click: solo.  Alt+click: solo with its routes.  Shift+click: lock the state.  Ctrl+right-click: unmute all");
@@ -4144,7 +4308,7 @@ void MixerStrips::mouseDoubleClick (const juce::MouseEvent& e)
 
     const auto part = partAt (t, e.getPosition());
 
-    if (part == Part::fader || part == Part::pan || part == Part::stereo || part == Part::send)
+    if (part == Part::fader || part == Part::pan || part == Part::stereo || part == Part::send || part == Part::sendA || part == Part::sendB)
     {
         setValue (part, t, specFor (part, t).defaultValue);
         showTip (part, t, true);
@@ -5420,6 +5584,8 @@ juce::PopupMenu MixerStrips::buildMenu (int t)
     mixeroptions::addItems (menu, engine, false);
     addNotesMenuItem (menu, itemnotes::Kind::insert, t); // (round 190tj, issue #358: LYNX's, after FL's items)
 
+    if (skin::active() != nullptr)
+        addSkinMenuItems (menu, t);
     return menu;
 }
 
@@ -5490,6 +5656,8 @@ void MixerStrips::changeListenerCallback (juce::ChangeBroadcaster*)
         selection = { selected };
     updateSize();
     repaint();
+    if (onShownChanged)
+        onShownChanged();
     if (onSwitchesChanged) // (round 190qh: the title bar's S / M chips follow every solo / mute)
         onSwitchesChanged();
 }
@@ -5516,6 +5684,8 @@ void MixerStrips::repaintAutomatedStrips()
     {
         if (t.kind == AutomationTargetKind::mixerVolume || t.kind == AutomationTargetKind::mixerPan || t.kind == AutomationTargetKind::mixerStereo)
             strips.push_back (t.index);
+        else if (t.kind == AutomationTargetKind::mixerSend && skin::active() != nullptr && t.index != selected)
+            strips.push_back (t.index); // (the drawn theme's send knobs are on the sending strip)
         else if (t.kind == AutomationTargetKind::mixerSend && t.index == selected)
         {
             strips.push_back (t.slot); // (the route knob sits under the destination)
@@ -5557,6 +5727,8 @@ void MixerStrips::repaintAutomatedStrips()
             repaint (panArea (t).expanded (2));
         if (now[2] != was[2])
             repaint (stereoArea (t).expanded (2)); // (round 192b)
+        if (skin::active() != nullptr)
+            repaint (skinStrip (t).sendA.getUnion (skinStrip (t).sendB).expanded (2));
         if (std::find (sendAutomatedStrips.begin(), sendAutomatedStrips.end(), t) != sendAutomatedStrips.end())
             repaint (routeArea (t).expanded (2)); // (a send knob: small; round 174e2: only when a send is automated)
         was = now;
@@ -5572,6 +5744,8 @@ juce::Colour silencedMeterColour (juce::Colour c) { return c.withMultipliedSatur
 // The two thin level bars beside a vertical name (Wide layouts); empty when the layout has none
 juce::Rectangle<int> MixerStrips::nameBars (int t) const
 {
+    if (skin::active() != nullptr)
+        return {};
     const auto& sp = spec();
     if (! sp.verticalName || sp.nameLow || mixerlayout::isCompact (layout) || t <= 0)
         return {};
@@ -5790,7 +5964,7 @@ bool MixerStrips::advanceExtras (float elapsedMs, bool showing)
             }
         }
     }
-    if (showPeakValues)
+    if (showPeakValues || skin::active() != nullptr)
     {
         peakShown.resize (tracks, std::numeric_limits<int>::min());
         for (std::size_t t = 0; t < tracks; ++t)
@@ -6398,6 +6572,13 @@ void MixerStrips::paintMeterLevel (juce::Graphics& g, int t, int ch, juce::Recta
     using namespace theme;
     const auto index = (std::size_t) t * 2 + (std::size_t) ch;
     const auto meter = index < levels.size() ? levels[index] : meters::PeakHold {};
+    if (const auto* s = skin::active())
+    {
+        const auto silent = (meter.level > 0.0f || meter.peak > 0.001f) && isSilenced (t);
+        s->paintStripMeter (g, bar.toFloat(), meterPosition (meter.level), meter.peak > 0.001f ? meterPosition (meter.peak) : 0.0f,
+                            meterPosition (juce::Decibels::decibelsToGain (-6.0f)), meterPosition (1.0f), true, meter.clipped, silent);
+        return;
+    }
     const auto h = (int) (meterPosition (meter.level) * (float) bar.getHeight());
     const auto silenced = (h > 0 || meter.peak > 0.001f) && isSilenced (t);
     const auto tone = [silenced] (juce::Colour c) { return silenced ? silencedMeterColour (c) : c; };
@@ -6490,7 +6671,7 @@ void MixerStrips::paintMeterLevels (juce::Graphics& g) const
             paintMeterWave (g, t, meters.withWidth (2 * sp.meterWidth + 2));
         else if (meterShown)
             for (int ch = 0; ch < 2; ++ch)
-                paintMeterLevel (g, t, ch, juce::Rectangle<int> (meters.getX() + ch * (sp.meterWidth + 2), meters.getY(), sp.meterWidth, meters.getHeight()));
+                paintMeterLevel (g, t, ch, meterBar (t, ch));
         if (barsShown)
             paintNameBars (g, t);
     }
@@ -6605,7 +6786,7 @@ bool MixerStrips::liveFrame (double nowMs)
         const auto taken = meters.takePeak ((int) (i / 2), (int) (i % 2));
         const auto peak = resumed ? 0.0f : taken;
         m.advanceFl (peak, elapsed);
-        if (showPeakValues) // round 190qh (D2-VF5): the strip's highest peak since a reset
+        if (showPeakValues || skin::active() != nullptr) // round 190qh (D2-VF5): the strip's highest peak since a reset
         {
             if (peakHeld.size() < levels.size() / 2)
                 peakHeld.resize (levels.size() / 2, 0.0f);
@@ -6643,8 +6824,11 @@ bool MixerStrips::liveFrame (double nowMs)
         const auto rows = meters::dirtyRows (before, m, area.getHeight(), [] (float v) { return meterPosition (v); });
         if (! rows.empty())
         {
-            const juce::Rectangle<int> bar (area.getX() + ch * (sp.meterWidth + 2) - 1, area.getY() + rows.top - 1, sp.meterWidth + 2,
-                                            rows.bottom - rows.top + 2);
+            // (a drawn meter's dots are a few pixels tall: the rows around the change too)
+            const auto spread = skin::active() != nullptr ? 5 : 1;
+            const auto column = meterBar (t, ch);
+            const juce::Rectangle<int> bar (column.getX() - 1, area.getY() + rows.top - spread, column.getWidth() + 2,
+                                            rows.bottom - rows.top + 2 * spread);
             dirty = dirty.isEmpty() ? bar : dirty.getUnion (bar);
             // the thin bars beside the name: only the bar that moved, and (cached) over the picture as well (round 174e2)
             if (const auto bars = nameBars (t); ! bars.isEmpty()
@@ -6673,7 +6857,7 @@ bool MixerStrips::liveFrame (double nowMs)
                 was = level;
             }
     }
-    if (showPeakValues || showCorrelation) // round 190qh
+    if (showPeakValues || showCorrelation || skin::active() != nullptr) // round 190qh
     {
         moving = advanceExtras ((float) elapsed, showing) || moving;
         moving = moving || std::any_of (correlation.begin(), correlation.end(), [] (float c) { return c != 0.0f; });
@@ -11071,9 +11255,49 @@ juce::PopupMenu MixerLayoutBox::menu (MixerStrips& strips)
     return m;
 }
 
+void MixerTitleTools::paint (juce::Graphics& g)
+{
+    const auto* s = skin::active();
+    if (s == nullptr || caption == nullptr)
+        return;
+    const auto x = (float) layout.getRight() + 12.0f;
+    s->text (g, caption(), x, (float) getHeight() * 0.5f + 4.5f, juce::Colour (s->col().headT2),
+             { 12.5f, 500, skin::Face::ui, skin::Align::left, (float) chips.getX() - x - 8.0f });
+}
+
+void MixerTitleTools::EffectsSwitch::paint (juce::Graphics& g)
+{
+    if (const auto* s = skin::active())
+    {
+        const auto on = lit != nullptr && lit();
+        const auto box = getLocalBounds().toFloat();
+        if (on || isMouseOver())
+        {
+            g.setColour (on ? juce::Colour (s->col().acc) : juce::Colours::white.withAlpha (0.14f));
+            g.fillRect (box);
+        }
+        s->namedIcon (g, "fx_tab.svg", box.withSizeKeepingCentre (16.0f, 16.0f), on ? skin::Surface::on : skin::Surface::head);
+    }
+}
+
 void MixerLayoutBox::paint (juce::Graphics& g)
 {
     using namespace theme;
+    if (const auto* s = skin::active()) // the mock-up's drop box
+    {
+        const auto box = getLocalBounds().toFloat().withSizeKeepingCentre ((float) getWidth(), 20.0f);
+        g.setColour (juce::Colour (s->col().field));
+        g.fillRect (box);
+        g.setColour (juce::Colour (isMouseOverOrDragging() ? s->col().acc : s->col().fline));
+        g.drawRect (box, 1.0f);
+        s->text (g, tr (juce::String (std::string (mixerlayout::nameOf (MixerStrips::layout)))), 8.0f, box.getY() + 14.5f, juce::Colour (s->col().text),
+                 { 12.0f, 600, skin::Face::ui, skin::Align::left, box.getWidth() - 26.0f });
+        juce::Path arrow;
+        arrow.addTriangle (box.getRight() - 14.0f, box.getY() + 8.0f, box.getRight() - 7.0f, box.getY() + 8.0f, box.getRight() - 10.5f, box.getY() + 12.5f);
+        g.setColour (juce::Colour (s->col().text2));
+        g.fillPath (arrow);
+        return;
+    }
     const auto hot = isMouseOverOrDragging();
     auto box = getLocalBounds().toFloat().reduced (1.0f, 2.0f);
     theme::fillRoundRect (g, box, radius::sm, hot ? colour::bg4 : colour::bg2);
@@ -11225,7 +11449,21 @@ MixerComponent::MixerComponent (AudioEngine& e)
     effectsView.setScrollBarsShown (true, false);
     effectsView.setScrollBarThickness (10);
     addAndMakeVisible (effectsView);
+    titleTools.caption = [this] {
+        return tr ("{0} of {1} inserts in use", { juce::String (strips.usedInserts()), juce::String (juce::jmax (0, (int) engine.getSong().mixer.size() - 1)) });
+    };
+    titleTools.effectsSwitch.lit = [this] { return strips.selectedEffectsPlay(); };
+    titleTools.effectsSwitch.onClick = [this] (bool editors) {
+        strips.titleEffectsPressed (editors);
+        titleTools.repaint();
+    };
+    titleTools.effectsSwitch.setTooltip (tr ("Enable effect slots / view editors"));
+    strips.onShownChanged = [safe = juce::Component::SafePointer<MixerTitleTools> (&titleTools)] {
+        if (safe != nullptr && skin::active() != nullptr)
+            safe->repaint();
+    };
     strips.onSelectionChanged = [this] (int track) {
+        titleTools.repaint();
         effects.setTrack (track);
         titleTools.addAfter.setEnabled (strips.canAddTrackAfterSelected()); // (round 190vt)
     };
@@ -11456,6 +11694,14 @@ void MixerComponent::dockEffects (bool toColumn)
     resized();
 }
 
+void MixerComponent::lookAndFeelChanged()
+{
+    titleTools.resized();
+    if (getWidth() > 0 && getHeight() > 0)
+        resized();
+    repaint();
+}
+
 void MixerComponent::resized()
 {
     auto area = getLocalBounds();
@@ -11465,15 +11711,23 @@ void MixerComponent::resized()
         effects.fitToView (effectsView.getWidth(), effectsView.getHeight(), effectsView.getScrollBarThickness());
     }
     viewport.setBounds (area);
-    // Under a drawn theme the Mixer is docked lower than the strips need: they keep their height and scroll, rather
-    // than run their rows into each other.
-    constexpr int leastStripHeight = 358;
-    const auto room = area.getHeight() - viewport.getScrollBarThickness();
-    const auto scrolls = skin::active() != nullptr && room < leastStripHeight;
-    viewport.setScrollBarsShown (scrolls, true);
-    strips.setVisibleHeight (scrolls ? leastStripHeight : room);
+    if (const auto* drawn = skin::active())
+    {
+        // the strips fill the panel; the horizontal scroll bar lies over their bottom margin. A panel too short for them
+        // scrolls them up and down.
+        const auto least = drawn->mixerStripLeastHeight() + skin::StripMetrics::bottomPad;
+        const auto scrolls = area.getHeight() < least;
+        viewport.setScrollBarThickness (5);
+        viewport.setScrollBarsShown (scrolls, true);
+        strips.setVisibleHeight (juce::jmax (least, area.getHeight()));
+        return;
+    }
+    viewport.setScrollBarThickness (getLookAndFeel().getDefaultScrollbarWidth());
+    viewport.setScrollBarsShown (false, true);
+    strips.setVisibleHeight (area.getHeight() - viewport.getScrollBarThickness());
 }
 #include "ui/skin/SkinEffects.inc"
+#include "ui/skin/SkinStrips.inc"
 #include "ui/MixerAccessibility190zg.inc" // round 190zg-b (K-a11yScreenReader d5a8e4, C-mixer f869ab)
 #include "ui/MixerSlotsAccessibility190zp.inc" // round 190zp-c (K-a11yScreenReader d5a8e4)
 } // namespace lynx

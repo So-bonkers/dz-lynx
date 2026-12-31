@@ -130,6 +130,17 @@ public:
     {
         using namespace theme;
         const auto on = browser.isTagsPanelShown(), filtering = ! browser.pickedTags().empty();
+        if (const auto* s = skin::active()) // the mock-up's filter icon beside the search box
+        {
+            if (on || filtering)
+            {
+                g.setColour (juce::Colour (s->col().acc));
+                g.fillRect (getLocalBounds().reduced (1));
+            }
+            s->namedIcon (g, "filter_list.svg", getLocalBounds().toFloat().withSizeKeepingCentre (18.0f, 18.0f),
+                          on || filtering ? skin::Surface::on : skin::Surface::panel);
+            return;
+        }
         const auto r = getLocalBounds().toFloat().reduced (0.5f, 2.5f);
         g.setColour (isMouseOver() ? colour::bg5 : colour::bg3);
         g.fillRoundedRectangle (r, radius::sm);

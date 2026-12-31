@@ -283,7 +283,23 @@ public:
     }
 
     // a star rosette inside a ring of dots; the lit dots and the pointer show the value
+    void paintBrowserTab (juce::Graphics& g, juce::Rectangle<float> r, const char* file, bool on, bool hovered) const override
+    {
+        g.setColour ((on ? colour (col().acc) : juce::Colour (0xff22376d)).brighter (hovered && ! on ? 0.18f : 0.0f));
+        g.fillRect (r);
+        g.setColour (on ? colour (col().head) : juce::Colour (0xff0a1229));
+        g.fillRect (r.withTop (r.getBottom() - 2.0f));
+        namedIcon (g, file, { r.getCentreX() - 8.0f, r.getY() + 4.0f, 16.0f, 16.0f }, on ? Surface::on : Surface::panel);
+    }
+
     void paintKnob (juce::Graphics& g, juce::Point<float> c, float r, float value, bool bipolar, bool enabled) const override
+    {
+        paintMixerKnob (g, c, r, value, bipolar, colour (col().led), enabled);
+    }
+
+    // `tint`: the lit dots (a send knob wears its return's colour)
+    void paintMixerKnob (juce::Graphics& g, juce::Point<float> c, float r, float value, bool bipolar, juce::Colour tint,
+                         bool enabled) const override
     {
         const auto n = r > 14.0f ? 17 : r > 9.0f ? 13 : 11;
         const auto q = r > 14.0f ? 1.9f : 1.25f;
@@ -291,7 +307,7 @@ public:
         {
             const auto f = (float) i / (float) (n - 1);
             const auto lit = bipolar ? (value >= 0.5f ? f >= 0.5f && f <= value + 0.02f : f <= 0.5f && f >= value - 0.02f) : f <= value + 0.01f;
-            g.setColour (lit && enabled ? colour (col().led) : juce::Colour (0xff3d548f));
+            g.setColour (lit && enabled ? tint : juce::Colour (0xff3d548f));
             dot (g, polar (c, r + 3.0f, knobDegrees (f)), q);
         }
         g.setColour (colour (col().text));
@@ -317,6 +333,70 @@ public:
         }
         g.setColour (colour (enabled ? col().led : col().dim));
         g.drawLine ({ polar (c, r * 0.15f, angle), polar (c, r - 0.6f, angle) }, r > 14.0f ? 3.0f : 2.0f);
+    }
+
+    // a teak printing block with a carved groove
+    void paintStripFader (juce::Graphics& g, juce::Rectangle<float> r, float value, juce::Colour state, bool muted) const override
+    {
+        const auto cx = r.getCentreX();
+        const juce::Rectangle<float> slot (cx - 2.0f, r.getY() - 3.0f, 4.0f, r.getHeight() + 6.0f);
+        g.setColour (colour (col().slot));
+        g.fillRoundedRectangle (slot, 2.0f);
+        g.setColour (colour (col().line));
+        g.drawRoundedRectangle (slot.reduced (0.5f), 2.0f, 1.0f);
+        const auto y = r.getBottom() - value * r.getHeight();
+        g.setColour (colour (col().line).withAlpha (0.6f));
+        g.fillRect (cx - 11.0f, y - 6.0f, 22.0f, 16.0f);
+        const juce::Rectangle<float> cap (cx - 11.0f, y - 9.0f, 22.0f, 16.0f);
+        g.setColour (colour (col().cap));
+        g.fillRect (cap);
+        g.setColour (juce::Colour (0xff8d5c2b)); // the grain
+        for (auto line = cap.getY() + 1.0f; line < cap.getBottom(); line += 3.0f)
+            g.fillRect (cap.getX(), line, cap.getWidth(), 0.7f);
+        g.setColour (juce::Colour (0xffdcae74));
+        g.fillRect (cap.withHeight (1.4f));
+        g.setColour (juce::Colour (0xff6d441c));
+        g.fillRect (cap.getX(), y + 5.0f, cap.getWidth(), 2.0f);
+        g.setColour (state.isTransparent() ? colour (col().capL) : state);
+        g.fillRect (cx - 11.0f, y - 2.0f, 22.0f, 2.4f);
+        g.setColour (juce::Colour (0xff6d441c));
+        g.fillRect (cx - 3.0f, y - 7.0f, 6.0f, 4.0f);
+        if (muted)
+        {
+            g.setColour (colour (col().panel).withAlpha (0.45f));
+            g.fillRect (cap);
+        }
+    }
+
+    // two columns of dots, like the resist dots of the print
+    void paintStripMeter (juce::Graphics& g, juce::Rectangle<float> r, float level, float peakHold, float warm, float zero, bool lit,
+                          bool clipped, bool silenced) const override
+    {
+        const auto n = (int) (r.getHeight() / 4.4f);
+        const auto q = juce::jmin (1.75f, r.getWidth() * 0.5f - 0.3f);
+        const auto cx = r.getCentreX();
+        const auto held = peakHold > 0.0f ? juce::jlimit (0, n - 1, (int) (peakHold * (float) n)) : -1;
+        juce::Path low, mid, high;
+        for (int i = 0; i < n; ++i)
+        {
+            const auto f = (float) i / (float) n;
+            const auto on = f < level || i == held || (clipped && i == n - 1);
+            if (lit && ! on)
+                continue;
+            const auto y = r.getBottom() - 2.0f - (float) i * 4.4f;
+            auto& path = ! lit ? low : (clipped && i == n - 1) || f >= zero ? high : f >= warm ? mid : low;
+            path.addEllipse (cx - q, y - q, 2.0f * q, 2.0f * q);
+        }
+        const auto fill = [&] (const juce::Path& path, std::uint32_t argb) {
+            auto ink = colour (argb);
+            if (lit && silenced)
+                ink = ink.withMultipliedSaturation (0.55f).withMultipliedBrightness (0.62f);
+            g.setColour (ink);
+            g.fillPath (path);
+        };
+        fill (low, lit ? col().m1 : 0xff2a3f78);
+        fill (mid, col().m2);
+        fill (high, col().m3);
     }
 
 private:

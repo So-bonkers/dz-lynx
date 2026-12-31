@@ -24,6 +24,7 @@
 #include "ui/SlotCopyDrag.h"
 #include "ui/ValueControl.h"
 #include "ui/Icons.h" // round 190vt (the title bar's +)
+#include "ui/skin/Skin.h"
 
 namespace lynx
 {
@@ -188,6 +189,7 @@ public:
     void selectTrack (int track);
     int neighbourOf (int delta) const; // #225 (round 190nq): FL's Left / Right
     std::function<void (int)> onSelectionChanged;
+    std::function<void()> onShownChanged; // the song changed (a drawn theme's title bar counts the inserts)
 
     // An effect dragged from the Browser's Plugin database onto a strip (round 162): it goes into that insert.
     std::function<void (int, EffectSlot)> onEffectDropped;
@@ -334,7 +336,16 @@ public:
     // FL's Extra large list (round 190jd): the used slots' names at the strip's foot, 23 px rows, while the LYNX view
     // above is off (core/StripInserts.h flListShown)
     static bool flInsertList() noexcept { return stripinserts::flListShown (layout, showStripInserts); }
-    static stripinserts::Geometry insertsGeometry() noexcept { return flInsertList() ? stripinserts::flExtraLarge : stripinserts::lynxView; }
+    static stripinserts::Geometry insertsGeometry() noexcept
+    {
+        if (skin::active() != nullptr) // a drawn theme's two effect lines are this list
+            return { skin::StripMetrics::fxRow, true, true };
+        return flInsertList() ? stripinserts::flExtraLarge : stripinserts::lynxView;
+    }
+    // under a drawn theme: how many inserts anything uses (the Mixer's title bar)
+    int usedInserts() const;
+    bool selectedEffectsPlay() const;
+    void titleEffectsPressed (bool editors);
     juce::Rectangle<int> routeArrowForSnapshot (int track) const { return arrowArea (track); }
     void resetLoudness();
     void refreshLoudnessForSnapshot() { loudnessShown = engine.getMeters().loudness.read(); repaint(); } // (--snapshot: no frames run)
@@ -394,7 +405,8 @@ public:
     juce::Point<int> wheelScrollPointForPerf (juce::Point<int> preferred, juce::Rectangle<int> within) const;
 
 private:
-    enum class Part { none, pan, stereo, fader, meter, mute, solo, route, send, header, body, add, arm, input, fold, tab, inserts, invert, swap, effectSlots, latency };
+    enum class Part { none, pan, stereo, fader, meter, mute, solo, route, send, header, body, add, arm, input, fold, tab, inserts, invert, swap, effectSlots, latency,
+                      sendA, sendB }; // sendA / sendB: a drawn theme's knobs into the two return inserts
 
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
 
@@ -484,6 +496,8 @@ private:
     void setDropHover (int track);
     int stripWidthOf (int track) const noexcept
     {
+        if (skin::active() != nullptr)
+            return skinPitch (track);
         return track == 0 || track == currentStrip ? spec().masterWidth : isFoldTab (track) ? foldTabWidth : spec().stripWidth;
     }
     // Folded mixer groups (round 177a): how each strip shows (mixerops::foldView), the tab each hidden member's meter
@@ -492,6 +506,24 @@ private:
     std::vector<int> tabOf;
     std::vector<bool> foldHead;
     static constexpr int foldTabWidth = 20;
+    // --- a drawn theme's strips (ui/skin/SkinStrips.inc) ---
+    std::vector<int> skinReturns; // the first two return inserts: the targets of the strips' send knobs
+    void findReturns();
+    int sendTarget (Part part) const noexcept;
+    juce::String returnLetter (int track) const;
+    int skinWidth (int track) const;
+    int skinPitch (int track) const;
+    bool routingShown() const noexcept;
+    skin::StripKind skinKind (int track) const;
+    skin::StripLayout skinStrip (int track) const;
+    juce::Rectangle<int> skinAddBox() const;
+    Part skinPartAt (int track, juce::Point<int> p) const;
+    void paintSkin (juce::Graphics& g);
+    void paintSkinStrip (juce::Graphics& g, int track);
+    void paintSkinVca (juce::Graphics& g, int i);
+    void addSkinMenuItems (juce::PopupMenu& menu, int track);
+    void toggleEffectSlots (int track);
+    juce::Rectangle<int> meterBar (int track, int channel) const;
     bool isFoldTab (int track) const noexcept { return track > 0 && track < (int) foldShow.size() && foldShow[(std::size_t) track] == mixerops::FoldShow::tab; }
     juce::Rectangle<int> foldArea (int track) const;
     float tabLevel (int track) const noexcept;
@@ -1075,10 +1107,28 @@ public:
         addAndMakeVisible (addAfter);
         addAndMakeVisible (chips);
         addAndMakeVisible (layout);
+        addChildComponent (effectsSwitch); // (a drawn theme's title bar only)
+        setInterceptsMouseClicks (false, true); // (its empty room drags the panel, as the title bar)
+        // (Workspace: under a drawn theme these tools run to the title bar's buttons)
+        getProperties().set ("lynxFillsTitleBar", true);
     }
+    // a drawn theme's count beside the layout box ("10 of 16 inserts in use")
+    std::function<juce::String()> caption;
+    void paint (juce::Graphics& g) override;
     void resized() override
     {
+        const auto* drawn = skin::active();
+        effectsSwitch.setVisible (drawn != nullptr);
         auto r = getLocalBounds();
+        if (drawn != nullptr) // the mock-up's mixer(): the layout box, the count; FX and "+" at the right
+        {
+            layout.setBounds (r.removeFromLeft (70).withSizeKeepingCentre (70, 22));
+            addAfter.setBounds (r.removeFromRight (24).withSizeKeepingCentre (22, 22));
+            r.removeFromRight (2);
+            effectsSwitch.setBounds (r.removeFromRight (24).withSizeKeepingCentre (22, 22));
+            chips.setBounds (r.removeFromRight (MixerSwitchChips::width + 4).withTrimmedRight (4)); // (blank until a solo / mute)
+            return;
+        }
         addAfter.setBounds (r.removeFromLeft (addWidth).reduced (1, 3)); // (round 190vt: FL's "+" right before its layout name)
         layout.setBounds (r.removeFromLeft (MixerLayoutBox::width));
         chips.setBounds (r);
@@ -1087,6 +1137,21 @@ public:
     static constexpr int width = addWidth + MixerSwitchChips::width + MixerLayoutBox::width;
     // Round 190vt (QW-F12): FL's "Add a new track after the selected track" (wired by MixerComponent)
     IconButton addAfter { "mixerAddAfter", Icon::plus };
+    // the selected insert's "Enable effect slots" (lit while they play; right-click: its editors), where a drawn theme
+    // has no plug on the strips
+    struct EffectsSwitch final : juce::Component, juce::SettableTooltipClient
+    {
+        void paint (juce::Graphics& g) override;
+        void mouseDown (const juce::MouseEvent& e) override
+        {
+            if (onClick != nullptr)
+                onClick (e.mods.isPopupMenu());
+        }
+        void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+        void mouseExit (const juce::MouseEvent&) override { repaint(); }
+        std::function<bool()> lit;
+        std::function<void (bool)> onClick;
+    } effectsSwitch;
 
 private:
     MixerSwitchChips& chips;
@@ -1102,6 +1167,7 @@ public:
     juce::PopupMenu contextMenuForPalette (juce::String& title) override { return strips.menuForPalette (title); } // round 190zg-b (8571de)
     // round 190zp-c (8571de, extended): the selected slot's menu (the one a click on the slot opens)
     void moreContextMenusForPalette (std::vector<std::pair<juce::String, juce::PopupMenu>>& menus) override;
+    void lookAndFeelChanged() override; // (a drawn theme coming or going changes the strips' layout)
     void resized() override;
 
     // Selects the first track that has effects (used by --snapshot mode).

@@ -281,11 +281,17 @@ public:
         return t;
     }
 
+    // the title as the bar shows it: a drawn theme names the Browser as its mock-up does
+    juce::String shownTitle() const
+    {
+        return skin::active() != nullptr && panel == Panel::browser ? tr ("My samples") : title;
+    }
+
     // the width the menu button and the title take at the left of the title bar
     int titleWidth() const
     {
         if (const auto* s = skin::active())
-            return 34 + juce::roundToInt (s->textWidth (title, headerTitleStyle())) + 14 + (accessory != nullptr ? accessoryWidth + 8 : 0);
+            return 34 + juce::roundToInt (s->textWidth (shownTitle(), headerTitleStyle())) + 14 + (accessory != nullptr ? accessoryWidth + 8 : 0);
         const auto text = juce::roundToInt (juce::GlyphArrangement::getStringWidth (juce::Font (theme::font (theme::type::body, true)), title));
         return 4 + menuSize + 6 + text + 12 + (accessory != nullptr ? accessoryWidth + 8 : 0);
     }
@@ -331,7 +337,12 @@ public:
         titleLabel.setBounds (0, 0, labelWidth, Workspace::titleHeight - 1);
 
         if (accessory != nullptr)
-            accessory->setBounds (labelWidth, 1, workspace::titleToolsRoom (labelWidth, accessoryWidth, toolsEnd), Workspace::titleHeight - 2);
+        {
+            auto room = workspace::titleToolsRoom (labelWidth, accessoryWidth, toolsEnd);
+            if (drawn && accessory->getProperties().contains ("lynxFillsTitleBar")) // (its own tools go to the right end)
+                room = juce::jmax (room, toolsEnd - labelWidth - 2);
+            accessory->setBounds (labelWidth, 1, room, Workspace::titleHeight - 2);
+        }
 
         if (content != nullptr)
         {
@@ -575,7 +586,7 @@ private:
             if (const auto* s = skin::active())
             {
                 s->paintHeader (g, { 0, 0, frame.getWidth(), Workspace::titleHeight }, frame.isFocusedPanel());
-                s->text (g, frame.getTitle(), 34.0f, 18.5f, juce::Colour (s->col().headT), headerTitleStyle());
+                s->text (g, frame.shownTitle(), 34.0f, 18.5f, juce::Colour (s->col().headT), headerTitleStyle());
                 return;
             }
             g.setColour (colour::bg3);

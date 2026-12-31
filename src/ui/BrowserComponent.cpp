@@ -105,6 +105,8 @@
 #include "ui/ToolWindow.h"
 #include "ui/WorkflowExtras.h" // round 190iu (issue #191.6)
 #include "ui/LoopInfo.h" // round 190kx
+#include "engine/Mp3Format.h"
+#include "ui/skin/Skin.h"
 #include "core/MidiPreview.h"   // round 190qi
 #include "core/BrowserDoubleClick.h" // round 190se (issue #323)
 #include "engine/MidiFileIo.h" // round 190qi
@@ -741,6 +743,8 @@ private:
 #include "ui/BrowserQol190qi.inc" // round 190qi: MIDI preview, search completion, file types
 #include "ui/LoopBrowserPanel.inc" // round gaps190kf
 
+#include "ui/skin/SkinBrowserWaves.inc"
+
 class BrowserComponent::FileTree final : public juce::Component,
                                          public ui::HintSource,
                                          public demo::CellSource,
@@ -766,11 +770,11 @@ public:
 
     // FL layout: 24 px rows (design slice FM-S7 / finding FM-9: FL's tree rows are 23 px with a larger face than LYNX's
     // 22 px ones); the Clip-launch layout's Live-style list: 19 px (Live's row pitch, CL-22). Round 190iz.
-    static constexpr int flRowHeight = 24, liveRowHeight = 19;
+    static constexpr int flRowHeight = 24, liveRowHeight = 19, skinRowHeight = 22; // skin: the mock-up's
     int rowHeight = flRowHeight;
     void setLiveRows (bool live)
     {
-        const auto h = live ? liveRowHeight : flRowHeight;
+        const auto h = live ? liveRowHeight : skin::active() != nullptr ? skinRowHeight : flRowHeight;
         if (h == rowHeight)
             return;
         rowHeight = h;
@@ -2051,6 +2055,8 @@ public:
     void paint (juce::Graphics& g) override
     {
         using namespace theme::colour;
+        if (const auto* s = skin::active(); s != nullptr && rowHeight != liveRowHeight) // (Live's list keeps its own shape)
+            return paintSkin (g, *s);
         g.fillAll (theme::colour::areas::browser()); // (issue #422: the Browser's own tone)
         const auto clip = g.getClipBounds();
         const auto first = juce::jmax (0, clip.getY() / rowHeight), last = juce::jmin ((int) rows.size() - 1, clip.getBottom() / rowHeight);
@@ -2286,6 +2292,8 @@ public:
             g.drawFittedText (status, getLocalBounds().reduced (10).withHeight (60), juce::Justification::centredTop, 3);
         }
     }
+
+#include "ui/skin/SkinBrowserRows.inc"
 
     // FL's tree guides (round 190iz, FM-9: "a dotted tree connector"): 1 px dots every 2 px from each open parent down
     // its children, and a short dotted tick into each child row
@@ -4013,11 +4021,18 @@ public:
     }
 
     static constexpr int preferredHeight = 32;
+    static constexpr int skinEdge = 10, skinHeight = 26;
 
     // the slot (left to right) of a tab, and its box
     juce::Rectangle<int> tabBounds (int t) const
     {
         const auto slot = browserplaces::slotOf ((browserplaces::Tab) t);
+        if (skin::active() != nullptr) // the mock-up's row: from 10 px in, to 10 px short of the edge
+        {
+            const auto each = (float) (getWidth() - 2 * skinEdge) / (float) tabCount;
+            const auto x = skinEdge + juce::roundToInt ((float) slot * each);
+            return { x, 0, skinEdge + juce::roundToInt ((float) (slot + 1) * each) - x - 2, getHeight() };
+        }
         const auto w = getWidth() / tabCount;
         const auto cell = juce::Rectangle<int> (slot * w, 0, slot == tabCount - 1 ? getWidth() - slot * w : w, getHeight());
         const auto side = juce::jmin (30, cell.getWidth() - 2, getHeight() - 2);
@@ -4025,7 +4040,8 @@ public:
     }
     int tabAt (juce::Point<int> p) const
     {
-        const auto slot = juce::jlimit (0, tabCount - 1, p.x * tabCount / juce::jmax (1, getWidth()));
+        const auto edge = skin::active() != nullptr ? skinEdge : 0;
+        const auto slot = juce::jlimit (0, tabCount - 1, (p.x - edge) * tabCount / juce::jmax (1, getWidth() - 2 * edge));
         return (int) browserplaces::tabOrder[(std::size_t) slot];
     }
 
@@ -4052,6 +4068,12 @@ public:
         {
             const auto r = tabBounds (t).toFloat();
             const auto on = browser.tab == t;
+            if (const auto* s = skin::active())
+            {
+                static constexpr const char* files[] = { "sample_track.svg", "file.svg", "plugins.svg", "computer.svg", "cloud.svg", "star.svg" };
+                s->paintBrowserTab (g, r, files[browserplaces::slotOf ((browserplaces::Tab) t)], on, t == hoverTab);
+                continue;
+            }
             if (! on && t == hoverTab)
             {
                 g.setColour (colour::bg5);
@@ -4098,6 +4120,7 @@ private:
 
 class BrowserComponent::PreviewStrip final : public juce::Component,
                                              public ui::HintSource,
+                                             public juce::TooltipClient, // (a drawn theme's: what its box has no line for)
                                              private juce::Timer,
                                              private juce::ChangeListener
 {
@@ -4135,29 +4158,41 @@ public:
     void updateControls()
     {
         const auto playing = isPlaying();
-        const auto show = (isAudio (file) || isMidiFile190qi (file)) && (playing || isMouseOver (true));
+        const auto playable = isAudio (file) || isMidiFile190qi (file);
+        const auto show = playable && (playing || isMouseOver (true));
+        const auto drawn = skin::active() != nullptr; // (the mock-up's box always shows its Play)
         if (playing != shownPlaying) // (only on a change: this runs on every timer tick)
         {
             shownPlaying = playing;
             browser.stopButton.setIcon (playing ? Icon::stop : Icon::play);
-            browser.stopButton.setPrimary (playing);
+            browser.stopButton.setPrimary (playing && ! drawn);
             const auto midi = isMidiFile190qi (file);
             const auto text = playing ? (midi ? tr ("Stop the MIDI preview") : tr ("Stop the sample preview"))
                                       : (midi ? tr ("Play the MIDI file on the selected channel") : tr ("Play the sample preview"));
             browser.stopButton.setTooltip (text);
             ui::setHint (browser.stopButton, text, true);
         }
-        if (browser.stopButton.isVisible() != show)
-        {
-            browser.stopButton.setVisible (show);
-            browser.previewVolume.setVisible (show);
-        }
+        browser.stopButton.setVisible (drawn ? playable : show);
+        browser.previewVolume.setVisible (show);
         if (show && ! isTimerRunning())
             startTimerHz (30); // (hides them again when the mouse leaves)
     }
 
+    // a drawn theme's box (the mock-up's preview()) and the waveform in it
+    static constexpr int skinHeight = 48;
+    juce::Rectangle<int> skinBox() const { return getLocalBounds().reduced (10, 0).withTrimmedBottom (juce::jmin (6, getHeight() / 8)); }
+    juce::Rectangle<int> skinPlayArea() const { return skinBox().withWidth (24).withSizeKeepingCentre (20, 20).translated (-1, 0); }
+    juce::Rectangle<int> skinWaveArea() const { return skinBox().withTrimmedLeft (26).withTrimmedRight (8).reduced (0, 3); }
+
     void resized() override
     {
+        if (skin::active() != nullptr)
+        {
+            browser.stopButton.setBounds (skinPlayArea());
+            auto wave = skinWaveArea();
+            browser.previewVolume.setBounds (wave.removeFromBottom (14).removeFromRight (juce::jmin (90, wave.getWidth() / 2)));
+            return;
+        }
         auto row = getLocalBounds().reduced (8, 6).removeFromBottom (14);
         browser.stopButton.setBounds (row.removeFromLeft (20));
         row.removeFromLeft (6);
@@ -4296,6 +4331,8 @@ public:
     {
         using namespace theme::colour;
         awaitingWaveform = false; // (round 190y7: set below while the file's waveform is still being made)
+        if (const auto* s = skin::active())
+            return paintSkin (g, *s);
         g.fillAll (bg1);
         g.setColour (border);
         g.fillRect (0, 0, getWidth(), 1);
@@ -4369,6 +4406,28 @@ public:
         }
     }
 
+    void paintSkin (juce::Graphics& g, const skin::Skin& s)
+    {
+        g.fillAll (juce::Colour (s.col().panel));
+        s.paintPreviewBox (g, skinBox().toFloat());
+        const auto wave = skinWaveArea().toFloat();
+        const auto progress = position();
+        if (isMidiFile190qi (file))
+        {
+            paintMidiNotes (g, wave, juce::Colour (s.col().glWave), juce::Colour (s.col().text));
+            return;
+        }
+        if (file == juce::File() || ! isAudio (file))
+        {
+            g.setColour (juce::Colour (s.col().text2));
+            g.setFont (s.font (11.0f));
+            g.drawFittedText (tr ("Click a sample to hear it; its waveform shows here"), skinBox().reduced (6, 2), juce::Justification::centred, 2);
+            return;
+        }
+        const auto from = progress > 0.0 ? startFraction : 0.0;
+        s.paintPreviewWave (g, wave, peaks.data(), (int) peaks.size(), (float) from, progress > 0.0 ? (float) progress : (float) from);
+    }
+
     // Round 190qi: a MIDI file's notes as a small piano roll (its lowest to highest key), what has played in the accent
     void paintMidi (juce::Graphics& g, juce::Rectangle<int> area)
     {
@@ -4383,9 +4442,13 @@ public:
         area.removeFromTop (2);
         g.setColour (bg0);
         g.fillRoundedRectangle (area.toFloat(), theme::radius::sm);
+        paintMidiNotes (g, area.toFloat().reduced (3.0f, 3.0f), textSecondary.withAlpha (0.75f), accent);
+    }
+
+    void paintMidiNotes (juce::Graphics& g, juce::Rectangle<float> box, juce::Colour ahead, juce::Colour heard)
+    {
         if (midiNotes.empty())
             return;
-        const auto box = area.toFloat().reduced (3.0f, 3.0f);
         std::int64_t first = midiNotes.front().start, last = first;
         int low = 127, high = 0;
         for (const auto& n : midiNotes)
@@ -4405,15 +4468,17 @@ public:
             const auto x = box.getX() + box.getWidth() * (float) ((double) (n.start - first) / span);
             const auto w = juce::jmax (1.0f, box.getWidth() * (float) ((double) n.length / span));
             const auto y = box.getBottom() - rowH * (float) (n.key - low + 1) - (keys - (float) (high - low + 1)) * rowH * 0.5f;
-            g.setColour (progress > 0.0 && x <= playedX ? accent : textSecondary.withAlpha (0.75f));
+            g.setColour (progress > 0.0 && x <= playedX ? heard : ahead);
             g.fillRect (x, y, w, juce::jmax (1.0f, rowH - 0.5f));
         }
         if (progress > 0.0)
         {
-            g.setColour (textPrimary);
+            g.setColour (theme::colour::textPrimary);
             g.fillRect (playedX, box.getY(), 1.0f, box.getHeight());
         }
     }
+
+    juce::String getTooltip() override; // (below DetailsBox)
 
     void mouseDown (const juce::MouseEvent& e) override
     {
@@ -4426,7 +4491,8 @@ public:
             return;
         // round 190iz: FL's Shift+Click (and a click in the Clip-launch layout, Live's scrub area) plays from the mouse
         // position; Alt+Click plays to the end; a plain click hears it again from the start
-        const auto wave = getLocalBounds().reduced (6, 4).withTrimmedTop (17).toFloat().reduced (2.0f, 2.0f);
+        const auto wave = skin::active() != nullptr ? skinWaveArea().toFloat()
+                                                    : getLocalBounds().reduced (6, 4).withTrimmedTop (17).toFloat().reduced (2.0f, 2.0f);
         const auto at = wave.getWidth() > 1.0f ? juce::jlimit (0.0, 1.0, (double) ((float) e.x - wave.getX()) / (double) wave.getWidth()) : 0.0;
         browser.askPreview (e.mods.isShiftDown() || browser.isLiveLayout() ? at : 0.0, e.mods.isAltDown());
         browser.fileSelected (file, true);
@@ -4592,6 +4658,16 @@ public:
     }
 
     bool hasFile() const noexcept { return file != juce::File(); }
+    const juce::File& shownFile() const noexcept { return file; }
+
+    // the same rows as lines (a drawn theme's preview box shows them as its tooltip)
+    juce::String text() const
+    {
+        juce::StringArray lines;
+        for (const auto& [label, value] : rows)
+            lines.add (label + ": " + value);
+        return lines.joinIntoString ("\n");
+    }
 
     ui::Hint hintAt (juce::Point<int>) override
     {
@@ -4629,6 +4705,18 @@ private:
     juce::File file;
     std::vector<std::pair<juce::String, juce::String>> rows;
 };
+
+juce::String BrowserComponent::PreviewStrip::getTooltip()
+{
+    if (skin::active() == nullptr || file == juce::File())
+        return {};
+    juce::StringArray lines { file.getFileNameWithoutExtension() };
+    lines.add (info + (isAudio (file) ? tempoText() : juce::String()));
+    if (browser.details->shownFile() == file) // (date, size, path)
+        lines.add (browser.details->text());
+    lines.removeEmptyStrings();
+    return lines.joinIntoString ("\n");
+}
 
 // --- Hot-swap (round 190ce): the bar -------------------------------------------------------------------
 // The bar over the tabs while the Browser is linked to a device: what it is linked to, and an X that ends the link
@@ -6056,6 +6144,9 @@ juce::File BrowserComponent::firstSampleFolder() const
 
 void BrowserComponent::rebuildRoots()
 {
+    for (auto* list : { tree.get(), results.get() })
+        if (list != nullptr)
+            list->forgetWaves();
     roots.clear();
     rootNames.clear();
     allRoots.clear();
@@ -6767,9 +6858,173 @@ bool BrowserComponent::waitForSearchIndexForSnapshot (int timeoutMs)
     return searcher->service->waitIdle (timeoutMs);
 }
 
+// The title bar's tool under a drawn theme: the mock-up's browser_panel, which opens the Browser options
+class BrowserComponent::TitleTools final : public juce::Component
+{
+public:
+    explicit TitleTools (BrowserComponent& b)
+    {
+        button.browser = &b;
+        addAndMakeVisible (button);
+        getProperties().set ("lynxFillsTitleBar", true); // (ui/Workspace.cpp: these run to the title bar's buttons)
+        setInterceptsMouseClicks (false, true);
+    }
+    void resized() override { button.setBounds (getLocalBounds().removeFromRight (24).withSizeKeepingCentre (22, 22)); }
+    static constexpr int width = 24;
+
+    struct Options final : juce::Button
+    {
+        Options() : juce::Button (tr ("Browser options: what to list, which folders to show"))
+        {
+            setTooltip (getName());
+            setWantsKeyboardFocus (false);
+            onClick = [this] { browser->buildViewMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this)); };
+        }
+        void paintButton (juce::Graphics& g, bool over, bool) override
+        {
+            const auto* s = skin::active();
+            if (s == nullptr)
+                return;
+            if (over || browser->viewButton.getToggleState()) // lit while the list is filtered or folders are hidden
+            {
+                g.setColour (juce::Colour (s->col().acc).withAlpha (over ? 0.35f : 1.0f));
+                g.fillRect (getLocalBounds().reduced (1));
+            }
+            s->namedIcon (g, "browser_panel.svg", getLocalBounds().toFloat().withSizeKeepingCentre (16.0f, 16.0f),
+                          browser->viewButton.getToggleState() && ! over ? skin::Surface::on : skin::Surface::head);
+        }
+        BrowserComponent* browser = nullptr;
+    } button;
+};
+
+juce::Component* BrowserComponent::titleToolsFor()
+{
+    if (skin::active() == nullptr || liveLayout)
+        return nullptr;
+    if (titleTools == nullptr)
+        titleTools = std::make_unique<TitleTools> (*this);
+    return titleTools.get();
+}
+
+int BrowserComponent::titleToolsWidth() { return TitleTools::width; }
+
+void BrowserComponent::lookAndFeelChanged() { applySkin(); }
+
+// A drawn theme's search box, rows and scroll bars; LYNX's own again when the theme goes
+void BrowserComponent::applySkin()
+{
+    const auto* s = liveLayout ? nullptr : skin::active(); // (Live's list keeps its own shape)
+    if (s == nullptr && ! wasSkinned)
+        return;
+    const auto changed = wasSkinned != (s != nullptr);
+    wasSkinned = s != nullptr;
+    if (s != nullptr)
+    {
+        if (changed)
+            stockSearchFont = searchBox.getFont();
+        searchBox.setColour (juce::TextEditor::backgroundColourId, juce::Colours::transparentBlack);
+        searchBox.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
+        searchBox.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
+        searchBox.setColour (juce::TextEditor::textColourId, juce::Colour (s->col().text));
+        searchBox.applyFontToAllText (s->font (13.0f, 600));
+        searchBox.setTextToShowWhenEmpty (searchBox.getTextToShowWhenEmpty(), juce::Colour (s->col().text2));
+    }
+    else
+    {
+        for (const auto id : { juce::TextEditor::backgroundColourId, juce::TextEditor::outlineColourId,
+                               juce::TextEditor::focusedOutlineColourId, juce::TextEditor::textColourId })
+            searchBox.removeColour (id);
+        searchBox.applyFontToAllText (stockSearchFont);
+        searchBox.setIndents (4, 4);
+        strip->resized();
+        refreshKeyTexts(); // (the placeholder's own colour again)
+    }
+    for (auto* view : { treeView.get(), resultsView.get() })
+        view->setScrollBarThickness (s != nullptr ? 4 : 10);
+    if (changed)
+    {
+        strip->updateControls();
+        resized();
+        if (onSkinChanged != nullptr)
+            onSkinChanged();
+    }
+}
+
+// the mock-up's browser(): tabs, search and the filter button, the tree, the preview box
+void BrowserComponent::resizedSkin()
+{
+    auto area = getLocalBounds();
+    const auto edge = TabBar::skinEdge;
+    if (swapBar->isVisible())
+    {
+        swapBar->setBounds (area.removeFromTop (HotSwapBar::height).reduced (4, 0));
+        area.removeFromTop (3);
+    }
+    area.removeFromTop (7);
+    tabs->setVisible (true);
+    tabs->setBounds (area.removeFromTop (TabBar::skinHeight));
+    area.removeFromTop (8);
+
+    auto row = area.removeFromTop (26).reduced (edge, 0);
+    const auto inTitle = titleTools != nullptr && titleTools->getParentComponent() != nullptr;
+    viewButton.setVisible (! inTitle);
+    if (! inTitle) // (the Sample browser window has no title bar tools)
+    {
+        viewButton.setBounds (row.removeFromRight (22).withSizeKeepingCentre (22, 22));
+        row.removeFromRight (4);
+    }
+    tagsButton->setBounds (row.removeFromRight (22).withSizeKeepingCentre (22, 22));
+    row.removeFromRight (8);
+    if (loopsButton->isVisible())
+    {
+        loopsButton->setBounds (row.removeFromRight (LoopsButton::width));
+        row.removeFromRight (4);
+    }
+    searchFrame = row;
+    searchBox.setBounds (row.withTrimmedLeft (26).reduced (0, 1));
+    searchBox.setIndents (2, 3);
+    area.removeFromTop (6);
+    statusArea = statusLine.isNotEmpty() ? area.removeFromTop (16).reduced (edge, 0) : juce::Rectangle<int>();
+    area.removeFromTop (2);
+
+    const auto stripHeight = juce::jlimit (34, PreviewStrip::skinHeight, getHeight() / 6);
+    strip->setBounds (area.removeFromBottom (stripHeight));
+    strip->resized();
+    area.removeFromBottom (4);
+    // a sample's rows are the preview box's tooltip; a project's or a preset's (no waveform there) keep the box
+    const auto selected = details->shownFile();
+    details->setVisible (details->hasFile() && selected.existsAsFile() && ! isAudio (selected) && ! isMidiFile190qi (selected)
+                         && area.getHeight() > 200);
+    if (details->isVisible())
+        details->setBounds (area.removeFromBottom (DetailsBox::preferredHeight));
+    sidebarView->setVisible (false);
+    liveTagsRow = liveResultsBar = nameHeader = liveColumnsDots = {};
+    liveClear.setVisible (false);
+    liveAddLabel.setVisible (false);
+    tagsPanel->setVisible (tagsPanelShown);
+    if (tagsPanelShown)
+        tagsPanel->setBounds (area.removeFromTop (tagsPanel->heightFor (area.getWidth())));
+    loopPanel->setVisible (loopsShown);
+    if (loopsShown)
+        loopPanel->setBounds (area.removeFromTop (loopPanel->heightFor (area.getWidth(), juce::jmax (140, area.getHeight() / 2 + 40))));
+    treeView->setBounds (area);
+    resultsView->setBounds (area);
+    for (auto* list : { tree.get(), results.get() })
+    {
+        list->setLiveRows (false);
+        list->setSize (area.getWidth() - 4, list->getHeight());
+        list->updateSize();
+    }
+    repaint();
+}
+
 void BrowserComponent::resized()
 {
+    applySkin();
+    if (skin::active() != nullptr && ! liveLayout)
+        return resizedSkin();
     auto area = getLocalBounds().reduced (4);
+    viewButton.setVisible (true);
     if (swapBar->isVisible()) // round 190ce: the hot-swap bar over the tabs
     {
         swapBar->setBounds (area.removeFromTop (HotSwapBar::height));
@@ -6862,6 +7117,15 @@ void BrowserComponent::refreshPreviewVolume()
 void BrowserComponent::paint (juce::Graphics& g)
 {
     const uitrace::Scope trace ("BrowserComponent paint", true, g.getClipBounds());
+    if (const auto* s = skin::active(); s != nullptr && ! liveLayout)
+    {
+        g.fillAll (juce::Colour (s->col().panel));
+        s->paintSearchBox (g, searchFrame.toFloat(), searchBox.hasKeyboardFocus (true));
+        if (! statusArea.isEmpty())
+            s->text (g, statusLine, (float) statusArea.getX(), (float) statusArea.getY() + 12.0f, juce::Colour (s->col().text2),
+                     { 11.0f, 500, skin::Face::ui, skin::Align::left, (float) statusArea.getWidth() });
+        return;
+    }
     g.fillAll (theme::colour::areas::browser()); // (issue #422)
     if (auto header = nameHeader; ! header.isEmpty()) // round 190iz: Live's list title ("Name")
     {
@@ -6900,7 +7164,7 @@ void BrowserComponent::fileSelected (const juce::File& file, bool preview)
     {
         const auto wasVisible = details->hasFile();
         details->show (file);
-        if (! wasVisible)
+        if (! wasVisible || skin::active() != nullptr) // (a drawn theme shows the box for some files only)
             resized();
     }
 
@@ -8036,6 +8300,8 @@ void BrowserComponent::collapseStructure()
 
 void BrowserComponent::rereadStructure()
 {
+    tree->forgetWaves();
+    results->forgetWaves();
     tree->rereadFolders();
 }
 
