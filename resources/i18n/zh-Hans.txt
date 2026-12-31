@@ -16117,3 +16117,5 @@ countries: cn sg
 "Align to a lead vocal..." = "对齐到主唱..."
 "After (the aligned version)" = "之后"
 "Not in time with the lead" = "与主唱不齐的部分"
+"key" = "调"
+"time" = "拍号"

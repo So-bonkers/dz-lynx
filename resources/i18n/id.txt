@@ -16124,3 +16124,5 @@ countries: id
 "Align to a lead vocal..." = "Sejajarkan dengan vokal utama..."
 "After (the aligned version)" = "Setelah"
 "Not in time with the lead" = "Tidak tepat dengan vokal utama"
+"key" = "kunci"
+"time" = "birama"

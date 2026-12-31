@@ -2074,6 +2074,11 @@ void MainComponent::paint (juce::Graphics& g)
         refreshButtonBackdrops();
     using namespace theme;
     g.fillAll (colour::bg1);
+    if (skinBar())
+    {
+        paintSkinToolbar (g);
+        return;
+    }
     if (toolbarLook != toolbarlayout::Look::fl) // round 190iv: the Simple and Clip-launch toolbars
     {
         paintLookToolbar (g);
@@ -2189,6 +2194,14 @@ void MainComponent::resized()
     placeTouchSuggestion(); // (round 190pm)
     placeLatencyCard();     // (round 190xd)
     using toolbarlayout::Group;
+    if (skinBar())
+    {
+        layoutSkinToolbar();
+        layoutUnderToolbar();
+        return;
+    }
+    if (skinBarShown)
+        leaveSkinToolbar();
     if (const auto size = toolbarlayout::effectiveIconSize (toolbarLayout.iconSize, getWidth()); size != appliedIconSize)
         applyIconSizing (size);
     dividers.clear();
@@ -10360,6 +10373,11 @@ double MainComponent::TempoDisplay::unitAt (int x) const
 
 void MainComponent::TempoDisplay::paint (juce::Graphics& g)
 {
+    if (skinned && skin::active() != nullptr)
+    {
+        paintSkinned (g);
+        return;
+    }
     using namespace theme;
     if (look != toolbarlayout::Look::fl)
     {
@@ -11374,6 +11392,8 @@ void MainComponent::timerCallback()
         const uitrace::Scope part ("timer: toolbar displays", false);
         masterVolume.update();
         masterPitch.update();
+        if (skinBarShown)
+            skinBarTick();
         updateRecordQuantise();
         snapToggleButton.setToggleState (EditorGlobals::get().getGridOption() != grid::noneOption, juce::dontSendNotification);
     }
@@ -17492,6 +17512,7 @@ void MainComponent::gamepadChanges (const gamepad::Changes& c, const gamepad::St
 
 // round 190iv: the toolbar per layout style (Simple capsules, Live control bar); kept in its own file
 #include "ui/ToolbarLooks.inc"
+#include "ui/skin/SkinTopBar.inc"
 #include "ui/ToolbarOverflow.inc" // round 190qg
 #include "ui/Customise190ss.inc"  // round 190ss (0.1.33 block C)
 #include "ui/CustomActions190zp.inc" // round 190zp-c (C-palette 3a8b63)

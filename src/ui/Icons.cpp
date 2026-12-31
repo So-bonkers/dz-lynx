@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "ui/Theme.h"
+#include "ui/skin/Skin.h"
 
 namespace lynx
 {
@@ -1109,6 +1110,8 @@ void draw (juce::Graphics& g, Icon icon, juce::Rectangle<float> area, juce::Colo
 {
     if (icon == Icon::none || area.isEmpty())
         return;
+    if (const auto* s = skin::active(); s != nullptr && s->tintedIcon (g, icon, area, colour))
+        return;
 
     // a whole-pixel box on whole-pixel coordinates: the grid's half units then land on the same
     // sub-pixel phase on every button, so strokes look equally sharp everywhere
@@ -1662,6 +1665,35 @@ void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         paintBadge (g);
 }
 
+void IconButton::paintSkin (juce::Graphics& g, bool highlighted, bool down)
+{
+    const auto* s = skin::active();
+    if (s == nullptr)
+        return;
+    const skin::ButtonState state { getToggleState(), highlighted, down, isEnabled() };
+    const auto area = getLocalBounds().toFloat();
+    switch (skinStyle)
+    {
+        case SkinStyle::round: s->paintRoundButton (g, area, icon, state, false); break;
+        case SkinStyle::bigRound: s->paintRoundButton (g, area, icon, state, true); break;
+        case SkinStyle::mode: s->paintModeButton (g, area, icon, text, state); break;
+        case SkinStyle::toggle: s->paintToggle (g, area, icon, state); break;
+        case SkinStyle::plain:
+        {
+            if ((highlighted || down) && state.enabled)
+            {
+                g.setColour (juce::Colour (s->col().selRow));
+                g.fillRect (area.reduced (1.0f));
+            }
+            juce::Graphics::ScopedSaveState saved (g);
+            g.beginTransparencyLayer (state.enabled ? 1.0f : 0.4f);
+            s->icon (g, icon, area.withSizeKeepingCentre (18.0f, 18.0f), skin::Surface::panel);
+            g.endTransparencyLayer();
+            break;
+        }
+    }
+}
+
 void IconButton::setBadge (const juce::String& newBadge, juce::Colour colour)
 {
     if (newBadge == badge && colour == badgeColour)
@@ -1695,6 +1727,11 @@ void IconButton::paintButtonBody (juce::Graphics& g, bool highlighted, bool down
     if (look == Look::flTile)
     {
         paintFlTile (g, highlighted, down);
+        return;
+    }
+    if (look == Look::skin)
+    {
+        paintSkin (g, highlighted, down);
         return;
     }
     if (look != Look::standard)

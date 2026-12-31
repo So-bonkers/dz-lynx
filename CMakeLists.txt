@@ -165,6 +165,7 @@ add_library(lynx_core STATIC
     src/core/Preferences.cpp
     src/core/MidiSync.cpp
     src/core/ThemePalette.cpp
+    src/core/ThemeSkin.cpp
     src/core/LoopStarter.cpp
     src/core/SimpleTracks.cpp
     src/core/SimplePads.cpp
@@ -874,6 +875,9 @@ if(LYNX_BUILD_APP)
         src/ui/AutoLookEditor.cpp
         src/ui/TrackIcons.cpp
         src/ui/Icons.cpp
+        src/ui/skin/Skin.cpp
+        src/ui/skin/AjrakhSkin.cpp
+        src/ui/skin/SkinWidgets.cpp
         src/ui/I18n.cpp
         src/ui/EditorTools.cpp)
 
@@ -1113,6 +1117,14 @@ if(LYNX_BUILD_APP)
         # round 190sk (issues #332 / #333): an XDND drag source on its own connection, for the self-test of file drops
         target_sources(LYNX PRIVATE src/ui/XdndTestSourceX11.cpp)
     endif()
+
+    # DhunZilla's drawn themes (src/ui/skin): their fonts (SIL OFL, licences beside them) and the icon set
+    file(GLOB LYNX_SKIN_FILES CONFIGURE_DEPENDS resources/skin/fonts/*.ttf resources/skin/icons/*.svg)
+    juce_add_binary_data(LynxSkinData
+        HEADER_NAME LynxSkinData.h
+        NAMESPACE lynxskindata
+        SOURCES ${LYNX_SKIN_FILES})
+    target_link_libraries(LYNX PRIVATE LynxSkinData)
 
     # the UI font on Linux and the BSDs (src/ui/Theme.cpp); Windows and macOS use their own and don't carry the files
     if(UNIX AND NOT APPLE)

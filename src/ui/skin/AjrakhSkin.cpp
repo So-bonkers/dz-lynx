@@ -1,0 +1,253 @@
+// Ajrakh: block-printed cloth from Kutch. Indigo and madder grounds, white resist lines and dots, eight-fold stars.
+// A port of mockups-v2/src/skin-3-ajrakh.js: each function here is one of its methods.
+#include "ui/skin/Skin.h"
+
+#include <cmath>
+#include <map>
+
+#include <LynxSkinData.h>
+
+namespace lynx::skin
+{
+namespace
+{
+juce::Point<float> polar (juce::Point<float> c, float r, float degrees)
+{
+    const auto a = juce::degreesToRadians (degrees);
+    return { c.x + r * std::sin (a), c.y - r * std::cos (a) };
+}
+
+// the eight-fold star every printed motif is built from
+juce::Path star (float cx, float cy, float r, float rotation = 0.0f, float inner = 0.72f)
+{
+    juce::Path p;
+    for (int i = 0; i < 16; ++i)
+    {
+        const auto pt = polar ({ cx, cy }, i % 2 ? r * inner : r, rotation + (float) i * 22.5f);
+        if (i == 0)
+            p.startNewSubPath (pt);
+        else
+            p.lineTo (pt);
+    }
+    p.closeSubPath();
+    return p;
+}
+
+void dot (juce::Graphics& g, juce::Point<float> at, float r) { g.fillEllipse (at.x - r, at.y - r, 2.0f * r, 2.0f * r); }
+
+float knobDegrees (float v) { return -135.0f + 270.0f * v; }
+
+class AjrakhSkin final : public Skin
+{
+public:
+    using Skin::Skin;
+
+    juce::Typeface::Ptr typeface (Face face, int weight) const override
+    {
+        auto& slot = faces[(face == Face::title ? 3 : 0) + (weight >= 700 ? 2 : weight >= 600 ? 1 : 0)];
+        if (slot == nullptr)
+        {
+            const auto title = face == Face::title;
+            const auto* data = title ? (weight >= 700 ? lynxskindata::EczarBold_ttf : weight >= 600 ? lynxskindata::EczarSemiBold_ttf : lynxskindata::EczarMedium_ttf)
+                                     : (weight >= 700 ? lynxskindata::HindBold_ttf : weight >= 600 ? lynxskindata::HindSemiBold_ttf : lynxskindata::HindMedium_ttf);
+            const auto size = title ? (weight >= 700 ? lynxskindata::EczarBold_ttfSize : weight >= 600 ? lynxskindata::EczarSemiBold_ttfSize : lynxskindata::EczarMedium_ttfSize)
+                                    : (weight >= 700 ? lynxskindata::HindBold_ttfSize : weight >= 600 ? lynxskindata::HindSemiBold_ttfSize : lynxskindata::HindMedium_ttfSize);
+            slot = juce::Typeface::createSystemTypefaceFor (data, (std::size_t) size);
+        }
+        return slot;
+    }
+
+    // the printed ground: a 24 px tile of outlined stars and resist dots
+    void paintGround (juce::Graphics& g, juce::Rectangle<int> area) const override
+    {
+        paintTiled (g, area, 0, 24, 24, [this] (juce::Graphics& t) {
+            t.fillAll (colour (col().bg));
+            t.setColour (juce::Colour (0xff2b427c));
+            t.strokePath (star (12.0f, 12.0f, 6.4f), juce::PathStrokeType (1.0f));
+            t.setColour (colour (col().head));
+            dot (t, { 12.0f, 12.0f }, 1.8f);
+            t.setColour (juce::Colour (0xff3a5394));
+            for (const auto x : { 0.0f, 24.0f })
+                for (const auto y : { 0.0f, 24.0f })
+                    dot (t, { x, y }, 1.6f);
+            for (const auto p : { juce::Point<float> (12, 0), juce::Point<float> (0, 12), juce::Point<float> (12, 24), juce::Point<float> (24, 12) })
+                dot (t, p, 0.9f);
+        });
+    }
+
+    // the printed border band under the top bar: 18 px high, a motif every 28 px
+    void paintBand (juce::Graphics& g, juce::Rectangle<int> area) const
+    {
+        paintTiled (g, area, 1, 28, 18, [this] (juce::Graphics& t) {
+            const auto cream = colour (col().text), ground = colour (col().bg);
+            t.fillAll (colour (col().head));
+            t.setColour (cream);
+            t.fillRect (0, 0, 28, 1);
+            t.fillRect (0, 17, 28, 1);
+            auto s = star (14.0f, 9.0f, 6.6f);
+            t.setColour (ground);
+            t.fillPath (s);
+            t.setColour (cream);
+            t.strokePath (s, juce::PathStrokeType (1.0f));
+            t.setColour (colour (col().acc));
+            t.fillPath (star (14.0f, 9.0f, 3.0f));
+            juce::Path sides;
+            // (open paths, as in the mock-up: filled as halves of a diamond, no stroke along the tile's edge)
+            for (const auto x : { 0.0f, 28.0f })
+            {
+                sides.startNewSubPath (x, 3.4f);
+                sides.lineTo (x == 0.0f ? 3.4f : 24.6f, 9.0f);
+                sides.lineTo (x, 14.6f);
+            }
+            t.setColour (ground);
+            t.fillPath (sides);
+            t.setColour (cream);
+            t.strokePath (sides, juce::PathStrokeType (0.9f));
+            for (const auto x : { 5.6f, 22.4f })
+                for (const auto y : { 4.2f, 13.8f })
+                    dot (t, { x, y }, 0.9f);
+        });
+    }
+
+    void paintPlate (juce::Graphics& g, juce::Rectangle<float> r) const override
+    {
+        g.setColour (colour (col().bg));
+        g.fillRect (r);
+        g.setColour (juce::Colour (0xff8a94b4));
+        g.drawRect (r, 1.0f);
+    }
+
+    // a double printed frame around the dark window
+    void paintWindow (juce::Graphics& g, juce::Rectangle<float> r) const override
+    {
+        g.setColour (colour (col().text));
+        g.fillRect (r.expanded (2.0f));
+        g.setColour (colour (col().head));
+        g.fillRect (r.expanded (1.0f));
+        g.setColour (juce::Colour (0xff070d20));
+        g.fillRect (r);
+    }
+
+    void paintTopBar (juce::Graphics& g, const TopBarLayout& l, int width) const override
+    {
+        g.setColour (colour (col().field));
+        g.fillRect (0, 0, width, l.menuRow);
+        paintGround (g, { 0, l.menuRow, width, l.height - l.menuRow });
+        paintBand (g, { 0, l.height - 18, width, 18 });
+
+        paintLogo (g, l.logo, l.logoSize, colour (col().text), colour (col().now));
+        TextStyle name;
+        name.px = 19.0f;
+        name.weight = 600;
+        name.face = Face::title;
+        text (g, "DhunZilla", l.wordmark.x, l.wordmark.y, colour (col().text), name);
+
+        for (const auto& plate : { l.modePlate, l.masterPlate, l.pitchPlate, l.meterPlate, l.extrasPlate })
+            if (! plate.isEmpty())
+                paintPlate (g, plate.toFloat());
+        for (const auto& window : { l.positionWindow, l.tempoWindow })
+            if (! window.isEmpty())
+                paintWindow (g, window.toFloat());
+        g.setColour (colour (col().line2));
+        g.fillRect (l.signature.getX() - 1, l.tempoWindow.getY() + 8, 1, 36);
+        g.fillRect (l.key.getX() - 1, l.tempoWindow.getY() + 8, 1, 36);
+    }
+
+    // a printing block: madder disc, cream rim, a ring of dots and a star under the glyph
+    void paintRoundButton (juce::Graphics& g, juce::Rectangle<float> bounds, Icon which, ButtonState state, bool big) const override
+    {
+        const auto c = bounds.getCentre();
+        const auto r = bounds.getWidth() * 0.5f - 3.0f;
+        juce::Graphics::ScopedSaveState saved (g);
+        g.beginTransparencyLayer (state.enabled ? 1.0f : 0.5f);
+        g.setColour (colour (col().field));
+        dot (g, c, r + 2.5f);
+        g.setColour (colour (state.hover ? col().link : col().text));
+        dot (g, c, r + 1.0f);
+        g.setColour (colour (state.on ? col().acc : col().head).darker (state.down ? 0.25f : 0.0f));
+        dot (g, c, r - 0.6f);
+        g.setColour (colour (state.on ? col().head : col().text));
+        const auto dots = big ? 24 : 16;
+        for (int i = 0; i < dots; ++i)
+            dot (g, polar (c, r - 4.0f, (float) i * 360.0f / (float) dots), 1.0f);
+        g.setColour (colour (state.on ? col().head : col().bg));
+        g.fillPath (star (c.x, c.y, big ? r - 8.0f : r - 6.6f));
+        const auto size = big ? 30.0f : 20.0f;
+        const themes::SkinIconRoles glyph { col().headT, 0xffd39a8c, 0xffff7058, col().headT, col().led };
+        icon (g, which, { c.x - size * 0.5f + (big ? 1.0f : 0.0f), c.y - size * 0.5f, size, size }, glyph);
+        g.endTransparencyLayer();
+    }
+
+    // a star rosette inside a ring of dots; the lit dots and the pointer show the value
+    void paintKnob (juce::Graphics& g, juce::Point<float> c, float r, float value, bool bipolar, bool enabled) const override
+    {
+        const auto n = r > 14.0f ? 17 : r > 9.0f ? 13 : 11;
+        const auto q = r > 14.0f ? 1.9f : 1.25f;
+        for (int i = 0; i < n; ++i)
+        {
+            const auto f = (float) i / (float) (n - 1);
+            const auto lit = bipolar ? (value >= 0.5f ? f >= 0.5f && f <= value + 0.02f : f <= 0.5f && f >= value - 0.02f) : f <= value + 0.01f;
+            g.setColour (lit && enabled ? colour (col().led) : juce::Colour (0xff3d548f));
+            dot (g, polar (c, r + 3.0f, knobDegrees (f)), q);
+        }
+        g.setColour (colour (col().text));
+        dot (g, c, r);
+        g.setColour (colour (col().head));
+        dot (g, c, r - 1.1f);
+        const auto angle = knobDegrees (value);
+        if (r >= 7.5f)
+        {
+            const auto rosette = star (c.x, c.y, r - 2.0f, angle);
+            g.setColour (colour (col().bg));
+            g.fillPath (rosette);
+            g.setColour (colour (col().text));
+            g.strokePath (rosette, juce::PathStrokeType (r > 14.0f ? 1.1f : 0.8f));
+            if (r > 14.0f)
+            {
+                const auto heart = star (c.x, c.y, r * 0.45f, angle);
+                g.setColour (colour (col().head));
+                g.fillPath (heart);
+                g.setColour (colour (col().acc));
+                g.strokePath (heart, juce::PathStrokeType (1.0f));
+            }
+        }
+        g.setColour (colour (enabled ? col().led : col().dim));
+        g.drawLine ({ polar (c, r * 0.15f, angle), polar (c, r - 0.6f, angle) }, r > 14.0f ? 3.0f : 2.0f);
+    }
+
+private:
+    // a repeating print, drawn once per display scale into an image and tiled
+    template <typename Draw>
+    void paintTiled (juce::Graphics& g, juce::Rectangle<int> area, int which, int w, int h, Draw&& draw) const
+    {
+        const auto scale = juce::jlimit (1.0f, 3.0f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        auto& tile = tiles[{ which, juce::roundToInt (scale * 100.0f) }];
+        if (! tile.isValid())
+        {
+            tile = juce::Image (juce::Image::ARGB, juce::roundToInt ((float) w * scale), juce::roundToInt ((float) h * scale), true,
+                                juce::SoftwareImageType());
+            juce::Graphics t (tile);
+            t.addTransform (juce::AffineTransform::scale ((float) tile.getWidth() / (float) w, (float) tile.getHeight() / (float) h));
+            draw (t);
+        }
+        juce::Graphics::ScopedSaveState saved (g);
+        if (! g.reduceClipRegion (area))
+            return;
+        // (the print is anchored at the window's origin, so two neighbouring areas continue one another)
+        const auto x0 = area.getX() / w * w, y0 = which == 1 ? area.getY() : area.getY() / h * h;
+        const auto clip = g.getClipBounds();
+        g.setImageResamplingQuality (juce::Graphics::lowResamplingQuality);
+        for (int y = y0; y < area.getBottom(); y += h)
+            for (int x = x0; x < area.getRight(); x += w)
+                if (clip.intersects (juce::Rectangle<int> (x, y, w, h)))
+                    g.drawImageTransformed (tile, juce::AffineTransform::scale ((float) w / (float) tile.getWidth(), (float) h / (float) tile.getHeight())
+                                                      .translated ((float) x, (float) y));
+    }
+
+    mutable juce::Typeface::Ptr faces[6];
+    mutable std::map<std::pair<int, int>, juce::Image> tiles;
+};
+} // namespace
+
+std::unique_ptr<Skin> makeAjrakhSkin (const themes::SkinData& data) { return std::make_unique<AjrakhSkin> (data); }
+} // namespace lynx::skin

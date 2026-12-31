@@ -10,6 +10,8 @@
 #include <juce_audio_formats/juce_audio_formats.h>
 
 #include "core/NewClipColours.h"
+#include "core/ThemeSkin.h"
+#include "ui/skin/Skin.h"
 #include "platform/Paths.h"
 #include "ui/ColourPicker.h"
 #include "ui/FileChoosers.h"
@@ -151,8 +153,10 @@ void apply (const themes::Spec& spec, bool save)
     state() = spec;
     const auto after = themes::adjustedPalette (spec); // (round 190jp: with the Adjustments and the colour dots)
     theme::softLook = spec.soft; // (round 190qw: before the palette, whose new stamp redraws the cached tiles)
+    skin::setActive (spec.skin);
     theme::setPalette (after);
     applyDrawingDots (spec);
+    skin::applyColours();
     theme::menus::setStyle (spec.menuStyle);
     refreshOpenWindows (before, after);
     if (save)
@@ -165,14 +169,20 @@ void apply (const themes::Spec& spec, bool save)
     changes().sendChangeMessage();
 }
 
-void loadSaved()
+void loadSaved (bool newProfile)
 {
+    // a new profile starts with DhunZilla's own theme, saved at once: choosing "LYNX" later removes the file, and the next
+    // start (no longer a new profile) keeps LYNX's look
+    if (newProfile && ! savedFile().existsAsFile())
+        saveFile (themes::newProfileTheme(), savedFile());
     if (auto spec = loadFile (savedFile()))
     {
         state() = *spec;
         theme::softLook = spec->soft; // (round 190qw)
+        skin::setActive (spec->skin);
         theme::setPalette (themes::adjustedPalette (*spec));
         applyDrawingDots (*spec);
+        skin::applyColours();
         theme::menus::setStyle (spec->menuStyle);
         if (auto* look = dynamic_cast<theme::LookAndFeel*> (&juce::LookAndFeel::getDefaultLookAndFeel()))
             look->refreshColours();
@@ -186,6 +196,8 @@ juce::String toJson (const themes::Spec& spec)
     o->setProperty ("version", 1);
     o->setProperty ("name", lynx::utf8text::toJuce (spec.name));
     o->setProperty ("accent", juce::String (themes::toHex (spec.accent)));
+    if (! spec.skin.empty())
+        o->setProperty ("skin", lynx::utf8text::toJuce (spec.skin));
     o->setProperty ("background", juce::String (themes::toHex (spec.background)));
     o->setProperty ("workspace", spec.workspace == 0 ? juce::String ("auto") : juce::String (themes::toHex (spec.workspace)));
     o->setProperty ("image", lynx::utf8text::toJuce (spec.image));
@@ -248,6 +260,7 @@ std::optional<themes::Spec> fromJson (const juce::String& json)
     if (! v["dim"].isVoid())
         spec.dim = juce::jlimit (0.0f, 1.0f, (float) v["dim"]);
     spec.startupSound = v["startupSound"].toString().toStdString();
+    spec.skin = v["skin"].toString().toStdString();
     spec.hue = juce::jlimit (-180.0f, 180.0f, (float) v.getProperty ("hue", 0.0f));
     spec.saturation = juce::jlimit (-1.0f, 1.0f, (float) v.getProperty ("saturation", 0.0f));
     spec.brightness = juce::jlimit (-1.0f, 1.0f, (float) v.getProperty ("brightness", 0.0f));
@@ -1166,15 +1179,24 @@ private:
     void edit (const std::function<void (themes::Spec&)>& change, bool refreshPicker = true)
     {
         change (spec);
+        leaveSkinWhenRecoloured();
         apply (spec, false);
         refresh (refreshPicker);
         startTimer (600);
+    }
+
+    // a drawn theme (core/ThemeSkin.h) has its own colours: picking another accent or background goes back to LYNX's drawing
+    void leaveSkinWhenRecoloured()
+    {
+        if (const auto* skin = themes::findSkin (spec.skin); skin != nullptr && (spec.accent != skin->c.acc || spec.background != skin->c.bg))
+            spec.skin.clear();
     }
 
     // a knob's change: applied a moment after the last move (every open window repaints with a new palette)
     void editSoon (const std::function<void (themes::Spec&)>& change)
     {
         change (spec);
+        leaveSkinWhenRecoloured();
         soonPending = true;
         soon.startTimer (60);
     }
@@ -1295,7 +1317,7 @@ private:
         auto chosen = -1;
         for (const auto& t : themes::builtInThemes())
         {
-            if (chosen < 0 && t.accent == spec.accent && t.background == spec.background && ! spec.hasAdjustments() && ! spec.hasDots())
+            if (chosen < 0 && spec.skin.empty() && t.accent == spec.accent && t.background == spec.background && ! spec.hasAdjustments() && ! spec.hasDots())
                 chosen = (int) items.size();
             // (round 190yv: the built-in names as "@theme preset: <name>" words: "Light" / "High contrast" are translated, LYNX,
             // Ocean... have no entry and stay as they are)
@@ -1303,6 +1325,12 @@ private:
             juce::ignoreUnused (translatedNames);
             const auto shown = trc (("@theme preset: " + t.name).c_str());
             items.push_back ({ shown + (items.empty() ? " " + tr ("(default)") : juce::String()), t, {}, {} });
+        }
+        for (const auto& t : themes::skinThemes()) // the drawn themes (core/ThemeSkin.h)
+        {
+            if (chosen < 0 && t.skin == spec.skin && t.accent == spec.accent && t.background == spec.background && ! spec.hasAdjustments() && ! spec.hasDots())
+                chosen = (int) items.size();
+            items.push_back ({ lynx::utf8text::toJuce (t.name), t, {}, {} });
         }
         auto files = userThemesFolder().findChildFiles (juce::File::findFiles, false, juce::String ("*") + fileExtension);
         files.sort();

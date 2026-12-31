@@ -16120,3 +16120,5 @@ countries: kr
 "Align to a lead vocal..." = "리드 보컬에 맞추기..."
 "After (the aligned version)" = "이후"
 "Not in time with the lead" = "리드와 어긋난 부분"
+"key" = "키"
+"time" = "박자"

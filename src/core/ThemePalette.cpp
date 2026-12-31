@@ -1,5 +1,6 @@
 #include "core/ThemePalette.h"
 #include "core/ColourVision.h"
+#include "core/ThemeSkin.h"
 
 #include <algorithm>
 #include <cctype>
@@ -303,7 +304,8 @@ Palette withGridIntensity (Palette p, double intensity)
 
 Palette paletteFor (const Spec& spec)
 {
-    return withGridIntensity (derivePalette (spec.accent, spec.background), spec.gridIntensity);
+    const auto* skin = findSkin (spec.skin);
+    return withGridIntensity (skin != nullptr ? skinPalette (*skin) : derivePalette (spec.accent, spec.background), spec.gridIntensity);
 }
 
 const char* menuStyleId (MenuStyle style)
@@ -554,7 +556,10 @@ const std::vector<Spec>& builtInThemes()
 
 std::uint32_t workspaceColour (const Spec& spec)
 {
-    return spec.workspace != 0 ? (spec.workspace | 0xff000000u) : derivePalette (spec.accent, spec.background).bg0;
+    if (spec.workspace != 0)
+        return spec.workspace | 0xff000000u;
+    const auto* skin = findSkin (spec.skin);
+    return skin != nullptr ? skin->c.bg : derivePalette (spec.accent, spec.background).bg0;
 }
 
 std::string toHex (std::uint32_t argb)

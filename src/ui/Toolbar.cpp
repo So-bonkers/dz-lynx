@@ -1,3 +1,4 @@
+#include "ui/skin/Skin.h"
 #include "ui/Toolbar.h"
 #include "engine/SafeText.h"
 #include "ui/KeyText.h" // round 190uv (issue #393)
@@ -453,6 +454,11 @@ void TimeDisplay::paintLook (juce::Graphics& g)
 
 void TimeDisplay::paint (juce::Graphics& g)
 {
+    if (skinned && skin::active() != nullptr)
+    {
+        paintSkinned (g);
+        return;
+    }
     using namespace theme;
     if (look != toolbarlayout::Look::fl)
     {
@@ -919,6 +925,11 @@ void MasterKnob::setFromRail (float x)
 
 void MasterKnob::paint (juce::Graphics& g)
 {
+    if (skinned && skin::active() != nullptr)
+    {
+        paintSkinned (g);
+        return;
+    }
     using namespace theme;
     if (isSlider())
     {
@@ -1463,6 +1474,11 @@ void PerformanceMeter::setLook (toolbarlayout::Look l)
 
 void PerformanceMeter::paint (juce::Graphics& g)
 {
+    if (skinned && skin::active() != nullptr)
+    {
+        paintSkinned (g);
+        return;
+    }
     using namespace theme;
     if (look == toolbarlayout::Look::live) // round 190iv: Live's CPU box (CL-2: "26 %" over its orange load bar)
     {
@@ -1882,6 +1898,11 @@ void KeyPanel::paintThreeParts (juce::Graphics& g)
 
 void KeyPanel::paint (juce::Graphics& g)
 {
+    if (skinned && skin::active() != nullptr)
+    {
+        paintSkinned (g);
+        return;
+    }
     using namespace theme;
     if (threeParts()) // round 190oo (O-5, LYNX extra): Live's scale switch + root + mode
     {
@@ -2241,6 +2262,11 @@ std::atomic<int>& OutputMonitor::overlayFrames()
 
 void OutputMonitor::frameChanged()
 {
+    if (skinned)
+    {
+        repaint(); // (a theme's meter: plain repaints)
+        return;
+    }
     static const bool wanted = [] {
 #if JUCE_WINDOWS
         const auto* v = std::getenv ("LYNX_SCOPE_OVERLAY");
@@ -2343,6 +2369,11 @@ void OutputMonitor::mouseDown (const juce::MouseEvent& e)
 
 void OutputMonitor::paint (juce::Graphics& g)
 {
+    if (skinned && skin::active() != nullptr)
+    {
+        paintSkinned (g);
+        return;
+    }
     if (gpuDisplay.isShowing())
         return; // (round 190kz: the overlay shows it)
     paintDisplay (g, false);
@@ -3961,6 +3992,11 @@ void SignatureBox::update()
 
 void SignatureBox::paint (juce::Graphics& g)
 {
+    if (skinned && skin::active() != nullptr)
+    {
+        paintSkinned (g);
+        return;
+    }
     const auto t = shown.isEmpty() ? text() : shown;
     if (look == toolbarlayout::Look::live)
     {

@@ -16120,3 +16120,5 @@ countries: jp
 "Align to a lead vocal..." = "リードボーカルにそろえる..."
 "After (the aligned version)" = "変更後"
 "Not in time with the lead" = "リードとずれている部分"
+"key" = "キー"
+"time" = "拍子"

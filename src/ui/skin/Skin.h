@@ -1,0 +1,115 @@
+#pragma once
+
+#include <juce_gui_basics/juce_gui_basics.h>
+
+#include <memory>
+#include <string>
+
+#include "core/ThemeSkin.h"
+#include "ui/Icons.h"
+
+// The drawing of DhunZilla's themes. LYNX's own look has no skin: active() is nullptr and every component paints as it
+// always did. A drawn theme (core/ThemeSkin.h) has one Skin object: components that know about skins ask it how to draw
+// and where to put things. Theme names never appear in the components: what differs between themes is a virtual function
+// here (overridden in the theme's own file, e.g. AjrakhSkin.cpp) or a colour in the theme's SkinData.
+//
+// All sizes are the mock-up's CSS pixels; text() takes the mock-up's baseline, as its T() does.
+namespace lynx::skin
+{
+enum class Face { ui, title };        // the text face and the title / number face
+enum class Surface { panel, head, on }; // where an icon sits (the three icon colour tables of SkinData)
+enum class Align { left, centre, right };
+
+struct TextStyle
+{
+    float px = 13.0f;
+    int weight = 500; // 500, 600, 700
+    Face face = Face::ui;
+    Align align = Align::left;
+    float maxWidth = 0.0f; // > 0: cut with an ellipsis
+    bool tabular = false;  // digits in cells of one width (a running position)
+};
+
+struct ButtonState
+{
+    bool on = false, hover = false, down = false, enabled = true;
+};
+
+// Where the top bar's parts go (window pixels). An empty rectangle: that part is left out at this width.
+struct TopBarLayout
+{
+    int height = 0, menuRow = 0;
+    juce::Point<float> logo, wordmark;
+    float logoSize = 18.0f;
+    int menuX = 0, menuItemGap = 19;
+    juce::Rectangle<int> hint, title, readouts;
+    juce::Rectangle<int> newFile, openFile, undo, redo, save, exportAudio, search, settings;
+    juce::Rectangle<int> toStart, stop, play, record, loop; // the round transport buttons
+    juce::Rectangle<int> modePlate, patternMode, songMode;
+    juce::Rectangle<int> positionWindow, position;
+    juce::Rectangle<int> tempoWindow, tempo, signature, key;
+    juce::Rectangle<int> masterPlate, pitchPlate, meterPlate;
+    // two blocks of 3 x 2 switches: metronome, count-in, typing / wait, loop record, step edit; then the windows
+    std::array<juce::Rectangle<int>, 6> recordToggles, windowToggles;
+    // LYNX's controls the mock-up has no place for (they sit where its Generate music button is)
+    juce::Rectangle<int> extrasPlate, snap, grid, pattern, newPattern, patternMenu;
+    std::array<juce::Rectangle<int>, 6> extraToggles; // punch, blend, record options / tap tempo, audio editor, MIDI light
+};
+
+class Skin
+{
+public:
+    explicit Skin (const themes::SkinData& data);
+    virtual ~Skin();
+
+    const themes::SkinData& data() const noexcept { return skinData; }
+    const themes::SkinColours& col() const noexcept { return skinData.c; }
+    static juce::Colour colour (std::uint32_t argb) { return juce::Colour (argb); }
+
+    // --- fonts --------------------------------------------------------------------------------
+    virtual juce::Typeface::Ptr typeface (Face face, int weight) const = 0;
+    juce::Font font (float px, int weight = 500, Face face = Face::ui) const;
+    float textWidth (const juce::String& s, const TextStyle& style) const;
+    void text (juce::Graphics& g, const juce::String& s, float x, float baseline, juce::Colour colour, const TextStyle& style) const;
+
+    // --- icons ----------------------------------------------------------------------------------
+    // The icon in the surface's colour roles, fitted into `area`. False: the set has no such icon.
+    bool icon (juce::Graphics& g, Icon which, juce::Rectangle<float> area, Surface surface) const;
+    bool icon (juce::Graphics& g, Icon which, juce::Rectangle<float> area, const themes::SkinIconRoles& roles) const;
+    // icons::draw with a colour: a neutral text colour gives the multi-colour icon, the on-accent ink the "on" one, any
+    // other (a state colour: recording red, disabled) the whole icon in that colour
+    bool tintedIcon (juce::Graphics& g, Icon which, juce::Rectangle<float> area, juce::Colour colour) const;
+
+    // --- material (the base draws flat shapes; a theme overrides what carries its material) ------
+    // the ground behind the panels
+    virtual void paintGround (juce::Graphics& g, juce::Rectangle<int> area) const;
+    virtual void paintLogo (juce::Graphics& g, juce::Point<float> at, float size, juce::Colour ink, juce::Colour mark) const;
+    virtual TopBarLayout topBarLayout (int width) const;
+    // everything of the top bar that no component draws: the strips, the plates and windows, the wordmark
+    virtual void paintTopBar (juce::Graphics& g, const TopBarLayout& layout, int width) const;
+    virtual void paintPlate (juce::Graphics& g, juce::Rectangle<float> r) const;   // a framed block of controls
+    virtual void paintWindow (juce::Graphics& g, juce::Rectangle<float> r) const;  // a read-out window
+    // a round transport button filling `r` (its rim included); `big`: the play button
+    virtual void paintRoundButton (juce::Graphics& g, juce::Rectangle<float> r, Icon which, ButtonState state, bool big) const;
+    virtual void paintModeButton (juce::Graphics& g, juce::Rectangle<float> r, Icon which, const juce::String& label, ButtonState state) const;
+    virtual void paintToggle (juce::Graphics& g, juce::Rectangle<float> r, Icon which, ButtonState state) const;
+    // value 0..1; bipolar: lit from the middle
+    virtual void paintKnob (juce::Graphics& g, juce::Point<float> centre, float radius, float value, bool bipolar, bool enabled) const;
+    // the output meter: two rows of `level` (left, right; 0..1 on meterPosition's scale) and its dB scale, inside `r`
+    virtual void paintOutputMeter (juce::Graphics& g, juce::Rectangle<float> r, float left, float right) const;
+    // where a level in dB sits on the output meter (-48 .. +6 dB to 0..1)
+    static float meterPosition (float db) noexcept;
+
+private:
+    const themes::SkinData& skinData;
+    struct IconCache;
+    std::unique_ptr<IconCache> icons;
+};
+
+Skin* active() noexcept; // nullptr: LYNX's own look
+void setActive (const std::string& id); // themes::Spec::skin (message thread)
+// after theme::setPalette: the colour tokens that do not come from the palette (playhead, piano keys ...)
+void applyColours();
+
+std::unique_ptr<Skin> makeAjrakhSkin (const themes::SkinData& data);
+} // namespace lynx::skin

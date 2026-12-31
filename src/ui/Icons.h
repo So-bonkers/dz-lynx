@@ -151,7 +151,10 @@ public:
     //    accentHover glyph, accent outline at 50 %; FL 2024: "toolbar buttons show if they're pressed when hovered"), on a
     //    plain button bg5 with a borderStrong outline; pressed bg0; on = the button's own on colours over the tile;
     //    disabled = the glyph at 35 %. The glyph in `iconBoxPx` (0: the button's icon sizing)
-    enum class Look { standard, capsule, liveBox, liveGlyph, liveSelector, flTile };
+    //  - skin: a drawn theme's top bar (ui/skin/Skin.h), shaped by setSkinStyle
+    enum class Look { standard, capsule, liveBox, liveGlyph, liveSelector, flTile, skin };
+    enum class SkinStyle { plain, round, bigRound, mode, toggle };
+    void setSkinStyle (SkinStyle newStyle) { skinStyle = newStyle; setLook (Look::skin); repaint(); }
     void setLook (Look newLook, float iconBoxPx = 0.0f);
     Look getLook() const noexcept { return look; }
     // flTile: hover previews the "on" look (a switch) instead of the plain hover (a momentary button)
@@ -214,6 +217,8 @@ private:
     std::uint64_t atlasKey = 0, atlasGeneration = 0;
     friend juce::String flTileCacheSelfTest();
     Look look = Look::standard;
+    SkinStyle skinStyle = SkinStyle::plain;
+    void paintSkin (juce::Graphics&, bool highlighted, bool down);
     std::function<std::uint64_t (juce::Rectangle<int>)> tileBackdrop;
     std::function<juce::Rectangle<int>()> tileParentClip;
     static bool& paintingTileAtlasFlag();

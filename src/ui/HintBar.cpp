@@ -1,3 +1,4 @@
+#include "ui/skin/Skin.h"
 #include "ui/FlMods.h"
 #include "engine/SafeText.h"
 #include "ui/KeyText.h" // round 190uv (issue #393)
@@ -438,6 +439,11 @@ Hint HintBar::hintToKeep (double seconds) const
 
 void HintBar::paint (juce::Graphics& g)
 {
+    if (skinned && skin::active() != nullptr)
+    {
+        paintSkinned (g);
+        return;
+    }
     using namespace theme;
     auto r = getLocalBounds().toFloat().reduced (6.0f, 1.0f);
 

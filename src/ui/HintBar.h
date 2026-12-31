@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ui/skin/SkinPart.h"
+
 #include <memory>
 #include <optional>
 
@@ -101,9 +103,10 @@ private:
     mutable bool askingScale = false; // (a question that comes back round gets lastScale)
 };
 
-class HintBar final : public juce::Component
+class HintBar final : public juce::Component, public skin::SkinPart
 {
 public:
+    void paintSkinned (juce::Graphics& g); // ui/skin/SkinWidgets.cpp
     // `live`: the value is changing under the mouse (drawn in the accent colour).
     void setHint (const Hint& hint, bool live = false);
     const Hint& getHint() const noexcept { return current; }

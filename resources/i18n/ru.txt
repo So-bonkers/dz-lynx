@@ -16117,3 +16117,5 @@ countries: ru by kz
 "Align to a lead vocal..." = "Выровнять по основному вокалу..."
 "After (the aligned version)" = "После"
 "Not in time with the lead" = "Не совпадает с основным вокалом"
+"key" = "тональность"
+"time" = "размер"

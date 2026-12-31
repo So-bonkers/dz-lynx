@@ -22,6 +22,7 @@
 #include <tuple>
 #include <vector>
 
+#include "core/ThemeSkin.h"
 #include "core/FlTrackMenus.h" // round 190dx
 #include "core/OneClickRec.h"
 #include "core/StretchDefer.h" // round 190un
@@ -16925,6 +16926,7 @@ TEST (flp_pattern_events_import)
 }
 
 #include "PrefsTests.inc"
+#include "SkinTests.inc"
 #include "core/ProjectSafety.h"
 #include "core/DeviceLoss.h" // round 190rp
 #include "core/SearchIndex.h"

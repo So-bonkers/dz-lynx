@@ -14,6 +14,7 @@
 #include "ui/MotionOverlay.h"
 #include "ui/HintBar.h"
 #include "ui/ValueControl.h"
+#include "ui/skin/SkinPart.h"
 
 // Widgets of the main toolbar (docs/WORKFLOW_FL.md section 5.1), each with its own hint: the song position
 // slider, the time display, master volume and pitch, the CPU / memory / polyphony meter and the output
@@ -89,9 +90,12 @@ private:
 // The time display: bar : beat : step, minutes : seconds : hundredths or SMPTE time code (a click switches; the
 // right-click menu picks the mode and the SMPTE frame rate, as FL's time display menu).
 class TimeDisplay final : public juce::Component,
-                          public ui::HintSource
+                          public ui::HintSource,
+                          public skin::SkinPart
 {
 public:
+    void paintSkinned (juce::Graphics& g); // ui/skin/SkinWidgets.cpp
+    juce::String skinLoopText() const; // "loop 25-32"; empty without a loop
     explicit TimeDisplay (AudioEngine& e) : engine (e)
     {
         setRepaintsOnMouseActivity (true);
@@ -168,9 +172,11 @@ private:
 // Master volume (the Master insert's fader) or master pitch (cents, Song::masterPitch): a small knob with
 // its name and value beside it.
 class MasterKnob final : public juce::Component,
-                         public ui::HintSource
+                         public ui::HintSource,
+                          public skin::SkinPart
 {
 public:
+    void paintSkinned (juce::Graphics& g); // ui/skin/SkinWidgets.cpp
     enum class Kind
     {
         volume,
@@ -254,9 +260,12 @@ private:
 
 // CPU load, memory used by LYNX and the polyphony (notes sounding now), in two rows.
 class PerformanceMeter final : public juce::Component,
-                               public ui::HintSource
+                               public ui::HintSource,
+                          public skin::SkinPart
 {
 public:
+    void paintSkinned (juce::Graphics& g); // ui/skin/SkinWidgets.cpp
+    void setSkinOutput (const juce::String& outDb); // the "Out" read-out beside CPU / RAM / voices
     void setValues (double cpu01, std::int64_t memoryBytes, int polyphony);
     static inline std::int64_t benchMemory = 0; // round 191d (notes C3): --paintbench's frozen RAM read-out (0 = live)
     // Real-time health (REA round 87): callbacks that missed their deadline (the crackles), the highest load since
@@ -336,6 +345,7 @@ public:
     static std::int64_t processPrivateBytes(); // memory only this process holds (Windows: private bytes; else the working set)
 
 private:
+    juce::String skinOut;
     std::uint64_t overDeadline = 0, lateCalls = 0, underruns = 0;
     int deviceUnderruns = -1;
     juce::String driverTip, dropoutText, smartTipText;
@@ -494,9 +504,11 @@ private:
 // The project key (round 184a S11, design §3.1; LYNX's own panel): "Key" over the key's name ("A minor", "none"). A click
 // opens the Key menu (root, scale, None, Guess from notes). Hidden by default; the Simple and Clip-launch workflows show it.
 class KeyPanel final : public juce::Component,
-                       public ui::HintSource
+                       public ui::HintSource,
+                          public skin::SkinPart
 {
 public:
+    void paintSkinned (juce::Graphics& g); // ui/skin/SkinWidgets.cpp
     KeyPanel() { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     void setText (const juce::String& keyName); // "" = no key
     const juce::String& getText() const { return text; }
@@ -596,9 +608,12 @@ private:
 };
 
 class OutputMonitor final : public juce::Component,
-                            public ui::HintSource
+                            public ui::HintSource,
+                          public skin::SkinPart
 {
 public:
+    void paintSkinned (juce::Graphics& g); // ui/skin/SkinWidgets.cpp
+    float skinPeakDb() const noexcept; // the louder side, dB
     explicit OutputMonitor (AudioEngine& e) : engine (e)
     {
         gpuDisplay.setLive (true);
@@ -682,9 +697,11 @@ private:
 // the signatures (the Pattern menu's "Song time signature" list). update() from the main window's timer repaints only
 // when the signature changed.
 class SignatureBox final : public juce::Component,
-                           public ui::HintSource
+                           public ui::HintSource,
+                          public skin::SkinPart
 {
 public:
+    void paintSkinned (juce::Graphics& g); // ui/skin/SkinWidgets.cpp
     explicit SignatureBox (AudioEngine& e) : engine (e) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
     void setLook (toolbarlayout::Look l);
     void update();

@@ -57,6 +57,7 @@ namespace juce { extern unsigned long lynxX11WindowBackground; } // (JUCE fix 58
 #include "ui/ImageCaches.h"
 #include "ui/PaintAB.h"
 #include "ui/PluginSkin.h"
+#include "ui/skin/Skin.h"
 #include "ui/WindowOwner.h"
 
 // cmake/LynxPatchJuce.cmake fix 40 (round 190je): where a tall menu breaks into a second column (set by the LookAndFeel)
@@ -103,6 +104,9 @@ juce::Typeface::Ptr condensedFace (bool bold); // (below)
 
 juce::FontOptions fontOptions (float size, int kind)
 {
+    // a drawn theme's own text face, `size` its em in pixels as the mock-up's (its line metrics are cut to LYNX's)
+    if (const auto* s = skin::active(); s != nullptr && kind != 2)
+        return juce::FontOptions (s->typeface (skin::Face::ui, kind == 1 || kind == 4 ? 700 : 500)).withPointHeight (size);
     if (kind == 2)
         return juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), size, juce::Font::plain);
     if (kind >= 3)
@@ -1600,6 +1604,9 @@ LookAndFeel::LookAndFeel()
 // LYNX brings (Linux), else with the default sans-serif: plain, but there.
 juce::Typeface::Ptr LookAndFeel::getTypefaceForFont (const juce::Font& font)
 {
+    // (fonts asked for by the default family: a drawn theme's text face)
+    if (const auto* s = skin::active(); s != nullptr && font.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
+        return s->typeface (skin::Face::ui, font.isBold() ? 700 : 500);
     if (auto face = juce::LookAndFeel_V4::getTypefaceForFont (font); face != nullptr || typefaceFallbackOff)
         return face;
     const auto bold = font.isBold();
@@ -2739,6 +2746,8 @@ void LookAndFeel::drawMenuBarBackground (juce::Graphics&, int, int, bool, juce::
 
 juce::Font LookAndFeel::getMenuBarFont (juce::MenuBarComponent& bar, int, const juce::String&)
 {
+    if (const auto* s = skin::active(); s != nullptr && (bool) bar.getProperties().getWithDefault ("lynxSkinMenuBar", false))
+        return s->font (14.0f);
     // round 190jo (design190ia FM-4): the Pattern toolbar's menu one step larger, FL's landmark (FL cap 12, LYNX's 13 gave
     // cap 7; 15 gives cap 8 in about 335 px at 1920); the Simple and Live menu rows keep theirs. (Rollup: both through
     // round 190je's labelFont, so Condensed labels still applies to the menu bar.)
@@ -2764,6 +2773,8 @@ namespace
 {
 int menuBarPadding (juce::MenuBarComponent& bar)
 {
+    if ((bool) bar.getProperties().getWithDefault ("lynxSkinMenuBar", false) && skin::active() != nullptr)
+        return 19; // (a drawn theme's menu row, ui/skin/Skin.h)
     return (bool) bar.getProperties().getWithDefault ("lynxTightMenuBar", false)  ? 8
            : (bool) bar.getProperties().getWithDefault ("lynxFlMenuBar", false) ? 12
                                                                                  : 16;
@@ -2795,6 +2806,21 @@ void LookAndFeel::drawMenuBarItem (juce::Graphics& g, int width, int height, int
 {
     juce::ignoreUnused (isMouseOverBar);
     const auto active = isMenuOpen || isMouseOverItem;
+
+    if (const auto* s = skin::active(); s != nullptr && (bool) bar.getProperties().getWithDefault ("lynxSkinMenuBar", false))
+    {
+        if (active)
+        {
+            g.setColour (juce::Colour (s->col().selRow));
+            g.fillRect (juce::Rectangle<int> (0, 2, width, height - 4));
+        }
+        skin::TextStyle style;
+        style.px = 14.0f;
+        style.align = skin::Align::centre;
+        // (the mock-up's baseline: 22.5 in a 34 px row)
+        s->text (g, itemText, (float) width * 0.5f, (float) height * 0.5f + 5.5f, juce::Colour (s->col().text), style);
+        return;
+    }
 
     if (active)
         fillRounded (g, juce::Rectangle<float> (0.0f, 2.0f, (float) width, (float) height - 4.0f).reduced (1.0f, 0.0f), radius::sm,

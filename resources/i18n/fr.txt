@@ -16116,3 +16116,5 @@ countries: fr be ch ca lu
 "Align to a lead vocal..." = "Aligner sur une voix principale..."
 "After (the aligned version)" = "Après"
 "Not in time with the lead" = "Décalé par rapport à la voix principale"
+"key" = "tonalité"
+"time" = "mesure"

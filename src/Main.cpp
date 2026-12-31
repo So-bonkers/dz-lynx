@@ -9599,7 +9599,7 @@ public:
         if (startupTrace.on)
             lynx::startupMark = startupMarkHook;
         juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
-        lynx::themeui::loadSaved(); // the user's theme (Options › Theme, round 162d)
+        lynx::themeui::loadSaved (! lynx::PluginHost::settingsFolder().getChildFile ("ui-options.txt").existsAsFile()); // the user's theme (Options › Theme, round 162d)
         startupOptions = lynx::StartupOptions::load();
         if (lynx::demo::active()) // (round 190np: --demo records from the first frame: no splash card, no start-up sound)
             startupOptions.splash = startupOptions.sound = false;

@@ -16116,3 +16116,5 @@ countries: tw hk mo
 "Align to a lead vocal..." = "對齊到主唱..."
 "After (the aligned version)" = "之後"
 "Not in time with the lead" = "與主唱不齊的部分"
+"key" = "調"
+"time" = "拍號"

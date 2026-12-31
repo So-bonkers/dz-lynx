@@ -7,6 +7,7 @@
 #include "core/Preferences.h"
 #include "core/ChordReadout.h"
 
+#include "ui/skin/Skin.h"
 #include <array>
 #include <atomic>
 #include <map>
@@ -177,6 +178,7 @@ public:
 
     void paint (juce::Graphics& g) override;
     void resized() override;
+    void lookAndFeelChanged() override; // (a theme change may bring or take a drawn top bar)
     void mouseDown (const juce::MouseEvent& e) override; // right-click on the toolbar: the toolbar menu
     bool keyPressed (const juce::KeyPress& key) override;
     void dragOperationStarted (const juce::DragAndDropTarget::SourceDetails&) override; // (issue #12: drops on windows)
@@ -1284,9 +1286,11 @@ private:
 
     // tempo: a number dragged by its digits (whole BPM or decimals), with tap tempo in its menu
     class TempoDisplay final : public juce::Component,
-                               public ui::HintSource
+                               public ui::HintSource,
+                               public skin::SkinPart
     {
     public:
+        void paintSkinned (juce::Graphics& g); // ui/skin/SkinTopBar.inc
         explicit TempoDisplay (AudioEngine& e) : engine (e) {}
         // round 190iv: BandLab's tempo segment ("120 bpm") in Simple, Live's 17 px box ("167.00") in Clip-launch
         toolbarlayout::Look look = toolbarlayout::Look::fl;
@@ -1497,6 +1501,18 @@ private:
     std::uint64_t toolbarBackdropStamp (juce::Rectangle<int> buttonBounds) const; // round 190ki: the tiles' cached backdrop
     juce::Rectangle<int> lastPaintClip; // round 190mh: paint()'s clip bounds in a frame (the tiles' atlas on the software renderer)
     void applyToolbarLook();                                // the widgets' looks for the layout style now shown
+    // a drawn theme's top bar (ui/skin/SkinTopBar.inc), in place of the FL toolbar
+    bool skinBar() const noexcept;
+    void layoutSkinToolbar();
+    void paintSkinToolbar (juce::Graphics& g);
+    void leaveSkinToolbar();
+    void skinBarTick();
+    void setUpSkinParts();
+    bool skinBarShown = false;
+    skin::TopBarLayout skinLayout;
+    IconButton skinToStartButton { "skinToStart", Icon::toStart }, skinSettingsButton { "skinSettings", Icon::settings };
+    juce::String skinLoopShown;
+
     void layoutSimpleToolbar (juce::Rectangle<int> bar, int menuWidth);
     // Round 190qg (ui/ToolbarOverflow.inc): the overflow button and its menu; FL's "Single line" toolbar; each Pattern-look
     // item's widget; the "⋯" menu entries of the Simple / Clip-launch parts their bars left out

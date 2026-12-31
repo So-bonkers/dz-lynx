@@ -219,13 +219,15 @@ struct Spec
     // Round 190qw (queue item 67): the Soft look (ui/Theme.h theme::softLook): flat steps and plates, muted user colours,
     // slimmer Channel rack rows and plugin header. A LYNX option, off by default
     bool soft = false;
+    // A drawn theme (core/ThemeSkin.h): its id ("ajrakh"), "skin" in a .lynxtheme; empty = LYNX's own drawing
+    std::string skin;
 
     bool hasAdjustments() const noexcept { return hue != 0.0f || saturation != 0.0f || brightness != 0.0f || contrast != 0.0f || text != 0.0f; }
     bool hasDots() const noexcept { return std::any_of (dots.begin(), dots.end(), [] (std::uint32_t c) { return c != 0; }); }
     bool isDefaultLook() const noexcept
     {
         return accent == defaultAccent && background == defaultBackground && workspace == 0 && image.empty() && ! hasAdjustments() && ! hasDots()
-               && ! clipsUseNoteColours && ! meterZones && ! soft;
+               && ! clipsUseNoteColours && ! meterZones && ! soft && skin.empty();
     }
     bool operator== (const Spec&) const = default;
 };

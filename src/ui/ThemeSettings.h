@@ -18,8 +18,9 @@ constexpr const char* fileExtension = ".lynxtheme";
 const themes::Spec& current();
 // Applies a theme to the running app (and saves it as the user's theme when `save`).
 void apply (const themes::Spec& spec, bool save = true);
-// Reads the saved theme and sets the tokens (call once at start, before the first window).
-void loadSaved();
+// Reads the saved theme and sets the tokens (call once at start, before the first window). `newProfile`: a profile with
+// no settings yet starts with themes::newProfileTheme().
+void loadSaved (bool newProfile = false);
 
 // .lynxtheme files (JSON: name, accent, background, workspace, image, fit, imageOpacity, dim, startupSound).
 juce::String toJson (const themes::Spec& spec);

@@ -16123,3 +16123,5 @@ countries: de at ch li lu
 "Align to a lead vocal..." = "An einer Hauptstimme ausrichten..."
 "After (the aligned version)" = "Nachher"
 "Not in time with the lead" = "Nicht im Takt mit der Hauptstimme"
+"key" = "Tonart"
+"time" = "Takt"
