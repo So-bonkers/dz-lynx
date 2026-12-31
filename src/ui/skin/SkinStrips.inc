@@ -203,7 +203,7 @@ void MixerStrips::paintSkinStrip (juce::Graphics& g, int t)
         const auto own = trackicons::iconFor (track.icon);
         const auto lead = folds ? 10 : 0;
         const auto marks = (standIn || pluginOff || own != trackicons::Icon::none) && l.plate.getWidth() > 70;
-        s.paintStripPlate (g, l, col (track.colour != 0 ? track.colour : c.line2), number, name, isSelected, track.muted, lead);
+        s.paintStripPlate (g, l, col (track.colour != 0 ? track.colour : t == 0 ? c.text : c.line2), number, name, isSelected, track.muted, lead);
         const auto ink = col (isSelected ? c.onAcc : c.text2);
         if (folds)
         {
