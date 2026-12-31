@@ -16129,4 +16129,5 @@ countries: de at ch li lu
 "Generate music is not available yet" = "Musik erzeugen ist noch nicht verfügbar"
 "{0} s at {1} BPM in {2}" = "{0} s bei {1} BPM in {2}"
 "{0} s at {1} BPM" = "{0} s bei {1} BPM"
-"Extra controls" = "Zusätzliche Bedienelemente"
+"Docked layout" = "Angedocktes Layout"
+"This theme's colors are fixed: pick another theme to change them" = "Die Farben dieses Themas sind festgelegt: Wähle ein anderes Thema, um sie zu ändern"

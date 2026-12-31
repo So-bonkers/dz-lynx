@@ -16122,4 +16122,5 @@ countries: tr
 "Generate music is not available yet" = "Müzik üretme henüz kullanılamıyor"
 "{0} s at {1} BPM in {2}" = "{0} sn, {1} BPM, {2}"
 "{0} s at {1} BPM" = "{0} sn, {1} BPM"
-"Extra controls" = "Ek denetimler"
+"Docked layout" = "Yerleşik düzen"
+"This theme's colors are fixed: pick another theme to change them" = "Bu temanın renkleri sabittir: değiştirmek için başka bir tema seçin"

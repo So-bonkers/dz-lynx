@@ -16122,4 +16122,5 @@ countries: tw hk mo
 "Generate music is not available yet" = "產生音樂功能尚不可用"
 "{0} s at {1} BPM in {2}" = "{0} 秒，{1} BPM，{2}"
 "{0} s at {1} BPM" = "{0} 秒，{1} BPM"
-"Extra controls" = "其他控制項"
+"Docked layout" = "停靠版面配置"
+"This theme's colors are fixed: pick another theme to change them" = "此主題的顏色是固定的：若要變更，請選擇其他主題"

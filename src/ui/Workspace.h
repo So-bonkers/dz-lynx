@@ -75,6 +75,11 @@ public:
 
     // Layouts
     void resetLayout();
+    // A drawn theme's default is the docked arrangement (core Layout::makeDocked), where wantsTiled() allows it.
+    bool isTiled() const noexcept { return layout.tiled; }
+    void setTiled (bool shouldTile); // the docked arrangement, or LYNX's floating one
+    std::function<bool()> wantsTiled;
+    void lookAndFeelChanged() override;
     int bringBackOffscreen();
     juce::String getLayoutText() const;
     bool applyLayoutText (const juce::String& text); // false if unreadable
@@ -200,7 +205,9 @@ private:
     void setFocusedPanel (Panel panel);
 
     workspace::Layout layout;
-    bool layoutReady = false, persistent = false;
+    bool layoutReady = false, persistent = false, drawnTheme = false;
+    workspace::Layout defaultLayout (int width, int height);
+    void applyDefault (const workspace::Layout& fresh);
     bool browserAutoHide = false, browserRolled = false; // round 190mv (DF-107)
     bool browserCanRoll() const;
     void placeBrowserRoll();

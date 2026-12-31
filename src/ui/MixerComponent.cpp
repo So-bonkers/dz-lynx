@@ -17,6 +17,7 @@
 #include "ui/MixerComponent.h"
 #include "ui/ProjectViewState.h"
 #include "ui/SlotCopyDrag.h" // round 190ua (issue #370)
+#include "ui/skin/Skin.h"
 #include "ui/NotesPanel.h" // round 190tj: "Notes..."
 #include "ui/Notices.h" // round 190qx
 #include "ui/AraMenu.h"
@@ -11398,7 +11399,13 @@ void MixerComponent::resized()
     effectsView.setBounds (inspectorLeft ? area.removeFromLeft (effectsWidth) : area.removeFromRight (effectsWidth));
     effects.fitToView (effectsView.getWidth(), effectsView.getHeight(), effectsView.getScrollBarThickness());
     viewport.setBounds (area);
-    strips.setVisibleHeight (area.getHeight() - viewport.getScrollBarThickness());
+    // Under a drawn theme the Mixer is docked lower than the strips need: they keep their height and scroll, rather
+    // than run their rows into each other.
+    constexpr int leastStripHeight = 358;
+    const auto room = area.getHeight() - viewport.getScrollBarThickness();
+    const auto scrolls = skin::active() != nullptr && room < leastStripHeight;
+    viewport.setScrollBarsShown (scrolls, true);
+    strips.setVisibleHeight (scrolls ? leastStripHeight : room);
 }
 #include "ui/MixerAccessibility190zg.inc" // round 190zg-b (K-a11yScreenReader d5a8e4, C-mixer f869ab)
 #include "ui/MixerSlotsAccessibility190zp.inc" // round 190zp-c (K-a11yScreenReader d5a8e4)

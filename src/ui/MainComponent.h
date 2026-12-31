@@ -1481,6 +1481,8 @@ private:
     std::uint32_t chordNearHintUntil = 0;
     void updateChordPanel();
     void showChordPanelMenu();
+    juce::PopupMenu makeChordPanelMenu();
+    void addSkinHiddenItems (juce::PopupMenu& menu); // ui/skin/SkinTopBar.inc
     // The project key (round 184a S11): the toolbar's Key panel and its menu. The Simple and Clip-launch workflows show the
     // panel until the user shows or hides it by hand (then the toolbar layout decides, in every workflow).
     toolbar::KeyPanel keyPanel;

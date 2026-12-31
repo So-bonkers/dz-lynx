@@ -16126,4 +16126,5 @@ countries: kr
 "Generate music is not available yet" = "음악 생성은 아직 사용할 수 없습니다"
 "{0} s at {1} BPM in {2}" = "{0}초, {1} BPM, {2}"
 "{0} s at {1} BPM" = "{0}초, {1} BPM"
-"Extra controls" = "추가 컨트롤"
+"Docked layout" = "도킹 레이아웃"
+"This theme's colors are fixed: pick another theme to change them" = "이 테마의 색상은 고정되어 있습니다. 바꾸려면 다른 테마를 선택하세요"

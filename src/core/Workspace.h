@@ -76,6 +76,7 @@ struct Layout
     Dock browserDock = Dock::left;
     std::vector<Panel> order; // stacking order, back to front (always all panels)
     Panel focused = Panel::playlist;
+    bool tiled = false; // the docked arrangement of makeDocked(): panels keep the sizes it gives them
     int width = 0, height = 0; // desktop size the rects refer to
 
     PanelState& operator[] (Panel p) noexcept { return panels[(std::size_t) p]; }
@@ -85,6 +86,9 @@ struct Layout
     // the Playlist filling the rest (at the back of the stacking order), the Channel Rack floating over the Playlist; Piano Roll
     // and Mixer hidden with sensible rects for when they are first shown (Mixer at the bottom, Piano Roll above).
     static Layout makeDefault (int width, int height);
+    // The drawn themes' arrangement: all five panels tiled (Browser left; Playlist, Channel Rack and Piano Roll,
+    // Mixer to its right), 8 px apart. A desktop too small to tile gets makeDefault().
+    static Layout makeDocked (int width, int height);
     // The desktop changed size while the layout is still the untouched default: take the default rects for
     // the new size (instead of scaling), keeping what is shown, maximised, the order and the focus.
     void relayoutDefault (int newWidth, int newHeight);

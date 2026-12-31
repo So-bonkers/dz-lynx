@@ -16126,4 +16126,5 @@ countries: nl be
 "Generate music is not available yet" = "Muziek genereren is nog niet beschikbaar"
 "{0} s at {1} BPM in {2}" = "{0} s op {1} BPM in {2}"
 "{0} s at {1} BPM" = "{0} s op {1} BPM"
-"Extra controls" = "Extra bedieningselementen"
+"Docked layout" = "Gedokte indeling"
+"This theme's colors are fixed: pick another theme to change them" = "De kleuren van dit thema liggen vast: kies een ander thema om ze te wijzigen"

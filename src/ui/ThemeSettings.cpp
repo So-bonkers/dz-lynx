@@ -1219,6 +1219,7 @@ private:
             d.setToggleState (false, juce::dontSendNotification);
         picker.setOriginal (well->colour);
         picker.setColour (well->colour, false);
+        enableColourPickers();
     }
 
     void selectDot (int index)
@@ -1230,6 +1231,7 @@ private:
             dots[(std::size_t) i].setToggleState (i == index, juce::dontSendNotification);
         const auto c = dots[(std::size_t) index].colour;
         picker.setOriginal (c);
+        enableColourPickers();
         picker.setColour (c, false);
     }
 
@@ -1367,6 +1369,7 @@ private:
                            juce::dontSendNotification);
         soundDefault.setEnabled (! spec.startupSound.empty());
         removeImage.setEnabled (! spec.image.empty());
+        enableColourPickers();
         fitBox.setSelectedId ((int) spec.fit + 1, juce::dontSendNotification);
         opacitySlider.setValue (std::round (spec.imageOpacity * 100.0f), juce::dontSendNotification);
         dimSlider.setValue (std::round (spec.dim * 100.0f), juce::dontSendNotification);
@@ -1375,6 +1378,22 @@ private:
         menuStyleBox.setSelectedId (spec.menuStyle == themes::MenuStyle::flClassic ? 2 : 1, juce::dontSendNotification);
         lookBox.setSelectedId (spec.soft ? 2 : 1, juce::dontSendNotification);
         gridSlider.setValue (std::round (spec.gridIntensity * 100.0f), juce::dontSendNotification);
+    }
+
+    // A drawn theme's colours are fixed: its accent and background pickers are off, and say why.
+    void enableColourPickers()
+    {
+        const auto fixed = themes::findSkin (spec.skin) != nullptr;
+        const auto why = tr ("This theme's colors are fixed: pick another theme to change them");
+        accentWell.setTooltip (fixed ? why : tr ("The color of selections, lit buttons and highlights. Click: edit it with the picker below"));
+        backgroundWell.setTooltip (fixed ? why : tr ("The color of the panels. Click: edit it with the picker below"));
+        for (auto* well : { &accentWell, &backgroundWell })
+        {
+            well->setEnabled (! fixed);
+            well->setAlpha (fixed ? 0.4f : 1.0f);
+        }
+        picker.setEnabled (! fixed || selectedDot >= 0 || selected == &workspaceWell);
+        picker.setAlpha (picker.isEnabled() ? 1.0f : 0.4f);
     }
 
     void choosePreset (int index)

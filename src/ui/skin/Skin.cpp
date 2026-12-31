@@ -265,18 +265,9 @@ TopBarLayout Skin::topBarLayout (int width) const
 
     // the menu row: the file buttons and the machine read-outs hang from the right edge
     const auto right = juce::jmax (width, 1280);
-    auto icon = [] (int x) { return juce::Rectangle<int> (x - 4, 4, 26, 26); };
-    const auto x = right - 620;
-    l.undo = icon (x);
-    l.redo = icon (x + 28);
-    l.save = icon (x + 56);
-    l.exportAudio = icon (x + 84);
-    l.search = icon (x + 112);
-    l.settings = icon (x + 140);
-    l.readouts = { x + 184, 6, right - (x + 184) - 4, 24 };
     const auto centre = juce::jmin (1040, right - 880);
     l.title = { centre, 4, 180, 28 }; // (drawn from its left edge, as the mock-up)
-    l.hint = { 612, 5, juce::jmax (0, juce::jmin (l.title.getX() - 8, x - 8) - 612), 26 };
+    l.hint = { 612, 5, juce::jmax (0, juce::jmin (l.title.getX(), width - 620) - 8 - 612), 26 };
 
     // the transport row, left to right as the mock-up's
     const auto round = [] (int cx, int r) { return juce::Rectangle<int> (cx - r - 3, 69 - r - 3, 2 * r + 6, 2 * r + 6); };
@@ -295,31 +286,65 @@ TopBarLayout Skin::topBarLayout (int width) const
     l.signature = { 741, 44, 57, 50 };
     l.key = { 799, 44, 85, 50 };
 
-    // what follows is left out, the last first, on a window too narrow for all of it
-    int cx = 900;
-    const auto togglesWidth = 2 * 82 + 14;
-    auto fits = [&] (int w) { return cx + w + togglesWidth + 8 <= width; };
-    if (fits (132 + 8 + 118 + 8))
-    {
-        l.masterPlate = { cx, 42, 132, 54 };
-        l.pitchPlate = { cx + 140, 42, 118, 54 };
-        cx += 140 + 118 + 8;
-    }
-    if (fits (196 + 12))
-    {
-        l.meterPlate = { cx, 42, 196, 54 };
-        cx += 196 + 12;
-    }
-    auto block = [&] (std::array<juce::Rectangle<int>, 6>& cells, int at) {
-        for (int i = 0; i < 6; ++i)
-            cells[(std::size_t) i] = { at + (i % 3) * 28, 44 + (i / 3) * 26, 26, 24 };
+    // What follows flows on: whatever does not fit beside the transport starts another row, so a narrow window
+    // loses nothing.
+    constexpr int left = 12, rowHeight = 60;
+    int cx = 900, row = 0;
+    auto place = [&] (int w) { // the left edge of a group `w` wide, on the row in `row`
+        if (cx + w + 6 > width && cx > left)
+        {
+            cx = left;
+            ++row;
+        }
+        const auto x = cx;
+        cx += w + 12;
+        return x;
     };
-    block (l.recordToggles, cx);
-    block (l.windowToggles, cx + 96);
-    cx += 96 + 82 + 16;
 
-    if (cx + 340 + 6 <= width)
-        l.generate = { juce::jmax (cx, 1572), 42, 340, 54 };
+    // the file buttons and the machine read-outs hang from the right of the menu row, or flow with the rest
+    constexpr int fileWidth = 620, menuEnd = 570;
+    const auto fileOnMenuRow = width - fileWidth >= menuEnd;
+
+    // the hint line, where the menu row has no room left for it
+    const auto hintFlows = l.hint.getWidth() < 150;
+    auto x = place (132 + 8 + 118);
+    l.masterPlate = { x, 42 + row * rowHeight, 132, 54 };
+    l.pitchPlate = { x + 140, 42 + row * rowHeight, 118, 54 };
+    x = place (196);
+    l.meterPlate = { x, 42 + row * rowHeight, 196, 54 };
+    auto block = [] (std::array<juce::Rectangle<int>, 6>& cells, int at, int top) {
+        for (int i = 0; i < 6; ++i)
+            cells[(std::size_t) i] = { at + (i % 3) * 28, top + (i / 3) * 26, 26, 24 };
+    };
+    x = place (96 + 82);
+    block (l.recordToggles, x, 44 + row * rowHeight);
+    block (l.windowToggles, x + 96, 44 + row * rowHeight);
+    x = place (340);
+    // (at the right edge, as the mock-up's at 1920)
+    l.generate = { juce::jmax (x, juce::jmin (1572, width - 346)), 42 + row * rowHeight, 340, 54 };
+    cx = l.generate.getRight() + 12;
+
+    if (hintFlows)
+    {
+        const auto hintX = place (300);
+        l.hint = { hintX, 56 + row * rowHeight, 300, 26 };
+    }
+
+    auto fileLeft = width - fileWidth, fileTop = 4;
+    if (! fileOnMenuRow)
+    {
+        fileLeft = place (fileWidth - 8) + 4;
+        fileTop = 56 + row * rowHeight;
+    }
+    auto icon = [fileTop] (int at) { return juce::Rectangle<int> (at - 4, fileTop, 26, 26); };
+    l.undo = icon (fileLeft);
+    l.redo = icon (fileLeft + 28);
+    l.save = icon (fileLeft + 56);
+    l.exportAudio = icon (fileLeft + 84);
+    l.search = icon (fileLeft + 112);
+    l.settings = icon (fileLeft + 140);
+    l.readouts = { fileLeft + 184, fileTop + 2, fileWidth - 188, 24 };
+    l.height += row * rowHeight;
 
     return l;
 }

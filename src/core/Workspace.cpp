@@ -99,6 +99,34 @@ Layout Layout::makeDefault (int width, int height)
     return l;
 }
 
+Layout Layout::makeDocked (int width, int height)
+{
+    // (the mock-up's sizes at 1920x1080)
+    constexpr int gap = 8, browserWidth = 244, rackWidth = 560, smallestWidth = 1100, smallestHeight = 640;
+    constexpr int playlistShare = 350, middleShare = 304, mixerShare = 272;
+    auto l = makeDefault (width, height);
+    if (l.width < smallestWidth || l.height < smallestHeight)
+        return l;
+
+    const auto x = gap + browserWidth + gap, right = l.width - gap;
+    const auto rows = l.height - 4 * gap;
+    const auto total = playlistShare + middleShare + mixerShare;
+    const auto playlistHeight = rows * playlistShare / total, middleHeight = rows * middleShare / total;
+    const auto middleTop = 2 * gap + playlistHeight, mixerTop = middleTop + middleHeight + gap;
+    const auto rack = std::min (rackWidth, (right - x) / 2);
+
+    l[Panel::browser].bounds = { gap, gap, browserWidth, l.height - 2 * gap };
+    l[Panel::playlist].bounds = { x, gap, right - x, playlistHeight };
+    l[Panel::channelRack].bounds = { x, middleTop, rack, middleHeight };
+    l[Panel::pianoRoll].bounds = { x + rack + gap, middleTop, right - x - rack - gap, middleHeight };
+    l[Panel::mixer].bounds = { x, mixerTop, right - x, l.height - gap - mixerTop };
+    for (auto& p : l.panels)
+        p.visible = true;
+    l.browserDock = Dock::none; // it keeps the margin around it
+    l.tiled = true;
+    return l;
+}
+
 bool Layout::browserDocked() const noexcept
 {
     const auto& b = (*this)[Panel::browser];
@@ -188,7 +216,7 @@ void Layout::dockBrowser (Dock side)
 
 void Layout::relayoutDefault (int newWidth, int newHeight)
 {
-    const auto fresh = makeDefault (newWidth, newHeight);
+    const auto fresh = tiled ? makeDocked (newWidth, newHeight) : makeDefault (newWidth, newHeight);
 
     for (int i = 0; i < panelCount; ++i)
         panels[(std::size_t) i].bounds = fresh.panels[(std::size_t) i].bounds;
@@ -364,6 +392,8 @@ std::string Layout::serialise() const
         out << ' ' << ids[(int) p];
     out << "\nfocus " << ids[(int) focused] << "\n";
     out << "dock " << dockId (browserDock) << "\n"; // (issue #192; LYNX 0.1.29 and earlier skip the line)
+    if (tiled)
+        out << "tiled 1\n"; // (older versions skip the line)
     return out.str();
 }
 
@@ -414,6 +444,8 @@ std::optional<Layout> Layout::parse (const std::string& text, int width, int hei
                                   layout.width, layout.height);
             ++panelsRead;
         }
+        else if (kind == "tiled")
+            layout.tiled = true;
         else if (kind == "order")
         {
             std::vector<Panel> order;

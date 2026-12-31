@@ -1862,7 +1862,7 @@ void Workspace::resized()
 
     if (! layoutReady)
     {
-        layout = workspace::Layout::makeDefault (getWidth(), getHeight());
+        layout = defaultLayout (getWidth(), getHeight());
 
         bool restored = false;
 
@@ -1875,6 +1875,7 @@ void Workspace::resized()
             }
 
         layoutReady = true;
+        drawnTheme = skin::active() != nullptr;
         pristine = ! restored;
         applyLayout();
 
@@ -1885,7 +1886,11 @@ void Workspace::resized()
 
     if (pristine)
     {
-        layout.relayoutDefault (getWidth(), getHeight());
+        // (a window that opened too small to tile takes the docked arrangement once it has room, and back)
+        if (const auto fresh = defaultLayout (getWidth(), getHeight()); fresh.tiled != layout.tiled)
+            layout = fresh;
+        else
+            layout.relayoutDefault (getWidth(), getHeight());
         applyLayout();
 
         if (onDefaultLayout)
@@ -1992,9 +1997,35 @@ void Workspace::mouseDown (const juce::MouseEvent& e)
         onMiddleClick();
 }
 
+workspace::Layout Workspace::defaultLayout (int width, int height)
+{
+    return skin::active() != nullptr && (wantsTiled == nullptr || wantsTiled()) ? workspace::Layout::makeDocked (width, height)
+                                     : workspace::Layout::makeDefault (width, height);
+}
+
+void Workspace::lookAndFeelChanged()
+{
+    // A theme picked while the layout is untouched brings that theme's own arrangement.
+    const auto drawn = skin::active() != nullptr;
+    if (layoutReady && pristine && drawn != drawnTheme)
+        resetLayout();
+    drawnTheme = drawn;
+}
+
+void Workspace::setTiled (bool shouldTile)
+{
+    const auto w = juce::jmax (1, getWidth()), h = juce::jmax (1, getHeight());
+    applyDefault (shouldTile ? workspace::Layout::makeDocked (w, h) : workspace::Layout::makeDefault (w, h));
+}
+
 void Workspace::resetLayout()
 {
-    layout = workspace::Layout::makeDefault (juce::jmax (1, getWidth()), juce::jmax (1, getHeight()));
+    applyDefault (defaultLayout (juce::jmax (1, getWidth()), juce::jmax (1, getHeight())));
+}
+
+void Workspace::applyDefault (const workspace::Layout& fresh)
+{
+    layout = fresh;
     layoutReady = true;
     pristine = true;
     restoredState.clear();

@@ -171,10 +171,10 @@ void MainComponent::layoutSkinToolbar()
     else
         menuBar.setVisible (false);
     hintBar.skinned = true;
-    put (hintBar, l.hint.withLeft (juce::jmax (l.hint.getX(), menuRowHidden ? 0 : menuBar.getRight() + 16)));
+    put (hintBar, l.hint.getY() < l.menuRow ? l.hint.withLeft (juce::jmax (l.hint.getX(), menuRowHidden ? 0 : menuBar.getRight() + 16)) : l.hint);
     // (a narrow window: the project name moves right of the menu, or goes where there is no room for it)
     const auto titleX = juce::jmax (l.title.getX(), menuRowHidden ? 0 : menuBar.getRight() + 16);
-    const auto titleRoom = l.undo.getX() - 8 - titleX;
+    const auto titleRoom = (l.undo.getY() < l.menuRow ? l.undo.getX() : getWidth()) - 8 - titleX;
     titleArea = titleRoom >= 80 ? juce::Rectangle<int> (titleX, l.title.getY(), titleRoom, l.title.getHeight()) : juce::Rectangle<int>();
     perfMeter.skinned = true;
     put (perfMeter, l.readouts);
@@ -348,5 +348,34 @@ void MainComponent::TempoDisplay::paintSkinned (juce::Graphics& g)
     caption.px = 12.5f;
     caption.align = skin::Align::centre;
     s.text (g, "BPM", (float) getWidth() * 0.5f, 44.0f, juce::Colour (s.col().text2), caption);
+}
+} // namespace lynx
+
+namespace lynx
+{
+// Toolbar items a drawn theme's bar does not show and no other menu had (View menu).
+namespace
+{
+struct SongPositionItem final : juce::PopupMenu::CustomComponent,
+                                private juce::Timer
+{
+    explicit SongPositionItem (AudioEngine& e) : CustomComponent (false), bar (e)
+    {
+        addAndMakeVisible (bar);
+        startTimerHz (30);
+    }
+    void getIdealSize (int& width, int& height) override { width = 320, height = 22; }
+    void resized() override { bar.setBounds (getLocalBounds().reduced (10, 4)); }
+    void timerCallback() override { bar.update(); }
+    toolbar::SongPositionBar bar;
+};
+} // namespace
+
+void MainComponent::addSkinHiddenItems (juce::PopupMenu& menu)
+{
+    juce::PopupMenu position;
+    position.addCustomItem (1, std::make_unique<SongPositionItem> (engine), nullptr, tr ("Song position"));
+    menu.addSubMenu (tr ("Song position"), position);
+    menu.addSubMenu (tr ("Detected chord"), makeChordPanelMenu());
 }
 } // namespace lynx

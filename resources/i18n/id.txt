@@ -16130,4 +16130,5 @@ countries: id
 "Generate music is not available yet" = "Buat musik belum tersedia"
 "{0} s at {1} BPM in {2}" = "{0} d pada {1} BPM dalam {2}"
 "{0} s at {1} BPM" = "{0} d pada {1} BPM"
-"Extra controls" = "Kontrol tambahan"
+"Docked layout" = "Tata letak tertambat"
+"This theme's colors are fixed: pick another theme to change them" = "Warna tema ini tetap: pilih tema lain untuk mengubahnya"

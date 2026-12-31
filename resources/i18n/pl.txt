@@ -16122,4 +16122,5 @@ countries: pl
 "Generate music is not available yet" = "Generowanie muzyki nie jest jeszcze dostępne"
 "{0} s at {1} BPM in {2}" = "{0} s w {1} BPM, {2}"
 "{0} s at {1} BPM" = "{0} s w {1} BPM"
-"Extra controls" = "Dodatkowe kontrolki"
+"Docked layout" = "Układ zadokowany"
+"This theme's colors are fixed: pick another theme to change them" = "Kolory tego motywu są stałe: wybierz inny motyw, aby je zmienić"

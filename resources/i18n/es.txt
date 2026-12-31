@@ -16126,4 +16126,5 @@ countries: es mx ar co cl pe ve
 "Generate music is not available yet" = "Generar música aún no está disponible"
 "{0} s at {1} BPM in {2}" = "{0} s a {1} BPM en {2}"
 "{0} s at {1} BPM" = "{0} s a {1} BPM"
-"Extra controls" = "Controles adicionales"
+"Docked layout" = "Disposición acoplada"
+"This theme's colors are fixed: pick another theme to change them" = "Los colores de este tema son fijos: elige otro tema para cambiarlos"

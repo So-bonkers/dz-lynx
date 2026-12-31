@@ -1364,6 +1364,7 @@ MainComponent::MainComponent (AudioEngine& e, bool restoreUserSettings)
         if (pluginPickerView == nullptr)
             togglePluginPicker();
     };
+    workspace.wantsTiled = [this] { return layoutStyle == layoutstyle::Style::pattern; };
     workspace.onDefaultLayout = [this] {
         fitChannelRack (true);
         // round 190y0 (part A1): a first start in the Simple or Clip-launch layout (no workspace saved yet) gets that
@@ -6500,6 +6501,11 @@ void MainComponent::togglePanel (Panel panel)
 void MainComponent::fitChannelRack (bool width)
 {
     rack.updateSize();
+    if (workspace.isTiled()) // docked: the rack keeps its place and scrolls
+    {
+        fittedChannelCount = (int) engine.getSong().channels.size();
+        return;
+    }
     const auto scrollbar = rackViewport.getScrollBarThickness();
     // compact like FL's rack: one bar of steps is shown, longer patterns scroll sideways, so the rack does not cover
     // the Playlist after a project with long patterns is opened (round 190xt, audit UX-channelRack-A01 / C01: FL 2026
@@ -11001,7 +11007,7 @@ void MainComponent::updateChordPanel()
         chordNearHint.setVisible (false);
 }
 
-void MainComponent::showChordPanelMenu()
+juce::PopupMenu MainComponent::makeChordPanelMenu()
 {
     juce::PopupMenu menu;
     menu.addSectionHeader (tr ("Chord style"));
@@ -11027,7 +11033,12 @@ void MainComponent::showChordPanelMenu()
     delayItem (tr ("3 seconds"), 3);
     delayItem (tr ("5 seconds"), 5);
     delayItem (tr ("Show forever"), chordread::foreverSeconds);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&chordPanel));
+    return menu;
+}
+
+void MainComponent::showChordPanelMenu()
+{
+    makeChordPanelMenu().showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&chordPanel));
 }
 
 namespace
@@ -16168,6 +16179,11 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
         }
         menu.addSeparator();
         menu.addItem (tr ("Reset layout"), [this] { resetLayoutForStyle(); });
+        if (skin::active() != nullptr && layoutStyle == layoutstyle::Style::pattern)
+            menu.addItem (tr ("Docked layout"), true, workspace.isTiled(), [this] {
+                workspace.setTiled (! workspace.isTiled());
+                refreshPanelButtons();
+            });
         rare.addItem (tr ("Save layout as..."), [this] { saveLayoutAs(); });
         rare.addSubMenu (tr ("Load layout"), layoutsMenu());
         addLayoutStyleItems (menu);
@@ -16366,6 +16382,8 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
             });
         }
         menu.addSubMenu (tr ("Toolbar"), makeToolbarMenu());
+        if (skinBarShown)
+            addSkinHiddenItems (menu);
         if (discover::flExactMenus())
             menu.addSeparator();
         else
