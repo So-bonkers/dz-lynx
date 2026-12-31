@@ -5,6 +5,7 @@
 #include "ui/OpenLink.h" // round 190xr: links in offline mode
 #include "engine/SafeText.h"
 #include "core/WorkClock.h"
+#include "core/AppIdentity.h"
 #include "core/Discover.h" // round 191u: the discoverability package
 #include "core/FeatureMap.h" // round 191u: what LYNX can do, what is new
 #include "core/InputExtras.h" // round 190yw: map modes in the Pattern layout, typing keyboard velocity keys
@@ -11888,8 +11889,9 @@ void MainComponent::updateTitle()
         const auto pluginsOff = engine.pluginsOff() ? " " + tr ("(third-party plugins off)") : juce::String();
         // round 190xr (audit I-offline): offline mode is visible (Settings › General, LYNX_OFFLINE or --offline)
         const auto offlineTag = offline::enabled() ? " " + tr ("(offline)") : juce::String();
+        const auto baseTitle = lynx::appidentity::windowTitle (JUCE_APPLICATION_VERSION_STRING, projectName.toStdString());
         window->setName ((engine.isModified() ? "* " : "")
-                         + (projectName.isNotEmpty() ? "LYNX SHARE - " + projectName : juce::String ("LYNX SHARE")) + importedSuffix + pluginsOff
+                         + lynx::utf8text::toJuce (baseTitle) + importedSuffix + pluginsOff
                          + offlineTag + liveState);
     }
 }
@@ -16683,12 +16685,13 @@ std::unique_ptr<juce::AlertWindow> MainComponent::makeAboutWindow()
             // paragraph under it (owner rule: the app lists every project format it opens and exports), a blank line
             // between paragraphs, each credit on its own line, full stops everywhere
             add (about,
-                 tr ("LYNX SHARE: a lightweight open-source DAW in C++20/JUCE with the FL Studio workflow: Channel rack, Piano roll, Playlist, Mixer and .flp import.")
+                 tr ("LYNX SHARE: a lightweight open-source DAW in C++20/JUCE with the FL Studio workflow: Channel rack, Piano roll, Playlist, Mixer and .flp import.").replace ("LYNX SHARE", juce::String (lynx::appidentity::name.data()))
                      // round 190mw (owner rule: the app lists every project format it opens and exports)
                      + "\n\n" + tr ("Opens .flp, .als, .flm, .dawproject, .band, .blx and .mmp projects, tracker modules and MIDI, and DirectWave, SoundFont, .gig and unprotected Kontakt instruments; exports .flp, .als, .flm, .dawproject and MIDI.")
                      // (round 190ud, issue #375: the sample formats, M4A / AAC included)
                      + "\n" + tr ("Samples: WAV, AIFF, FLAC, OGG, MP3, WavPack, Kontakt .ncw and M4A / AAC (on Linux with ffmpeg).")
-                     + "\n\n" + tr ("Independent implementation: no Image-Line or Ableton code was copied."),
+                     + "\n\n" + tr ("Independent implementation: no Image-Line or Ableton code was copied.")
+                     + "\n" + tr (lynx::appidentity::basedOn.data()),
                  theme::font (theme::type::body), theme::colour::textPrimary);
             add (credits,
                  tr ("Logo by {0}.", { "w3teal" }) // the community member who made it
@@ -16697,7 +16700,7 @@ std::unique_ptr<juce::AlertWindow> MainComponent::makeAboutWindow()
                      + "\n" + tr ("Every open-source component and its license: THIRD_PARTY.md."),
                  theme::font (theme::type::small), quiet);
             // round 190fq: one short line under the logo, and a button to the Support window (Help › Support LYNX SHARE...)
-            add (support, tr ("LYNX SHARE is free and open source. Donations are optional and help it keep going."), theme::font (theme::type::body), quiet);
+            add (support, tr ("LYNX SHARE is free and open source. Donations are optional and help it keep going.").replace ("LYNX SHARE", juce::String (lynx::appidentity::name.data())), theme::font (theme::type::body), quiet);
             setSize (width, versionHeight + 14 + logoSize + 14 + height (about) + 10 + height (credits) + 14 + height (support));
         }
         // (each paragraph in lines of balanced length: no lone word on a line of its own)
@@ -16744,7 +16747,7 @@ std::unique_ptr<juce::AlertWindow> MainComponent::makeAboutWindow()
     };
     struct About final : ui::dialog::Dialog
     {
-        About() : ui::dialog::Dialog ("LYNX SHARE", width + 2 * ui::dialog::padding)
+        About() : ui::dialog::Dialog (juce::String (lynx::appidentity::name.data()), width + 2 * ui::dialog::padding)
         {
             setComponentID ("about.window");
             addContent (body);
@@ -16753,7 +16756,7 @@ std::unique_ptr<juce::AlertWindow> MainComponent::makeAboutWindow()
         Body body;
     };
     auto window = std::make_unique<About>();
-    window->addDialogButton (tr ("Support LYNX SHARE"), 2).setComponentID ("about.support");
+    window->addDialogButton (tr ("Support LYNX SHARE").replace ("LYNX SHARE", juce::String (lynx::appidentity::name.data())), 2).setComponentID ("about.support");
     window->addDialogButton (tr ("OK"), 1, true);
     return std::unique_ptr<juce::AlertWindow> (window.release());
 }
