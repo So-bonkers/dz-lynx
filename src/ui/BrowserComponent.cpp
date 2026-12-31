@@ -6942,7 +6942,7 @@ void BrowserComponent::applySkin()
         refreshKeyTexts(); // (the placeholder's own colour again)
     }
     for (auto* view : { treeView.get(), resultsView.get() })
-        view->setScrollBarThickness (s != nullptr ? 4 : 10);
+        view->setScrollBarThickness (s != nullptr ? 6 : 10); // (6: a long folder's thumb can still be caught)
     if (changed)
     {
         strip->updateControls();
@@ -7014,7 +7014,7 @@ void BrowserComponent::resizedSkin()
     for (auto* list : { tree.get(), results.get() })
     {
         list->setLiveRows (false);
-        list->setSize (area.getWidth() - 4, list->getHeight());
+        list->setSize (area.getWidth() - 6, list->getHeight());
         list->updateSize();
     }
     repaint();
