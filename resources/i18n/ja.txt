@@ -1065,7 +1065,6 @@ countries: jp
 "Pattern position" = "パターンの位置"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] クリックまたはドラッグで再生ヘッドを移動  [Wheel] 1小節  [Alt] スナップなし"
 "Bar {0} of {1}" = "{1}小節中{0}小節目"
-"{0} of {1}" = "{0}/{1}"
 "MIN : SEC : CS" = "分 : 秒 : CS"
 "Time: minutes : seconds : hundredths" = "時間: 分 : 秒 : 1/100秒"
 "Time: bar : beat : step" = "時間: 小節 : 拍 : ステップ"

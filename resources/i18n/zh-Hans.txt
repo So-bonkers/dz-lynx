@@ -1066,7 +1066,6 @@ countries: cn sg
 "Pattern position" = "样式位置"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] 单击或拖动以移动播放头  [Wheel] 一小节  [Alt] 不吸附"
 "Bar {0} of {1}" = "第{0}/{1}小节"
-"{0} of {1}" = "{0}/{1}"
 "MIN : SEC : CS" = "分 : 秒 : 厘秒"
 "Time: minutes : seconds : hundredths" = "时间：分 : 秒 : 百分之一秒"
 "Time: bar : beat : step" = "时间：小节 : 拍 : 步"

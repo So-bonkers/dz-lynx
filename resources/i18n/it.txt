@@ -1066,7 +1066,6 @@ countries: it ch sm
 "Pattern position" = "Posizione nel pattern"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] clic o trascina per spostare il cursore di riproduzione  [Wheel] una battuta  [Alt] senza snap"
 "Bar {0} of {1}" = "Battuta {0} di {1}"
-"{0} of {1}" = "{0} di {1}"
 "MIN : SEC : CS" = "MIN : SEC : CS"
 "Time: minutes : seconds : hundredths" = "Tempo: minuti : secondi : centesimi"
 "Time: bar : beat : step" = "Tempo: battuta : beat : step"

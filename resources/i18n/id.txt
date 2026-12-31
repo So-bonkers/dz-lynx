@@ -1066,7 +1066,6 @@ countries: id
 "Pattern position" = "Posisi pattern"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] klik atau seret untuk memindahkan playhead  [Wheel] satu bar  [Alt] tanpa snap"
 "Bar {0} of {1}" = "Bar {0} dari {1}"
-"{0} of {1}" = "{0} dari {1}"
 "MIN : SEC : CS" = "MNT : DTK : CD"
 "Time: minutes : seconds : hundredths" = "Waktu: menit : detik : perseratus"
 "Time: bar : beat : step" = "Waktu: bar : beat : step"

@@ -1066,7 +1066,6 @@ countries: es mx ar co cl pe ve
 "Pattern position" = "Posición del patrón"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] clic o arrastrar para mover el cursor de reproducción  [Wheel] un compás  [Alt] sin ajuste"
 "Bar {0} of {1}" = "Compás {0} de {1}"
-"{0} of {1}" = "{0} de {1}"
 "MIN : SEC : CS" = "MIN : SEG : CS"
 "Time: minutes : seconds : hundredths" = "Tiempo: minutos : segundos : centésimas"
 "Time: bar : beat : step" = "Tiempo: compás : tiempo : paso"

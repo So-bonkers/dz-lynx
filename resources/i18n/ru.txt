@@ -1064,7 +1064,6 @@ countries: ru by kz
 "Pattern position" = "Позиция паттерна"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] клик или перетаскивание двигает курсор воспроизведения  [Wheel] один такт  [Alt] без привязки"
 "Bar {0} of {1}" = "Такт {0} из {1}"
-"{0} of {1}" = "{0} из {1}"
 "MIN : SEC : CS" = "МИН : СЕК : СС"
 "Time: minutes : seconds : hundredths" = "Время: минуты : секунды : сотые"
 "Time: bar : beat : step" = "Время: такт : доля : шаг"

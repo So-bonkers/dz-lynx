@@ -1065,7 +1065,6 @@ countries: de at ch li lu
 "Pattern position" = "Pattern-Position"
 "[LMB] click or drag to move the playhead  [Wheel] one bar  [Alt] no snap" = "[LMB] klicken oder ziehen, um die Abspielmarke zu bewegen  [Wheel] ein Takt  [Alt] ohne Einrasten"
 "Bar {0} of {1}" = "Takt {0} von {1}"
-"{0} of {1}" = "{0} von {1}"
 "MIN : SEC : CS" = "MIN : SEK : HS"
 "Time: minutes : seconds : hundredths" = "Zeit: Minuten : Sekunden : Hundertstel"
 "Time: bar : beat : step" = "Zeit: Takt : Schlag : Step"
