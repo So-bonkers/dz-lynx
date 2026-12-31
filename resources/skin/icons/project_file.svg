@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+<path d="M5 2H20L27 9V30H5ZM7 4V28H25V10L19 4Z" fill="#eae4cf" fill-rule="evenodd"/>
+<path d="M18 3H20L26 9V11H18Z" fill="#eae4cf"/>
+<rect x="9" y="14" width="5" height="4" fill="#eae4cf"/>
+<rect x="9" y="21" width="5" height="4" fill="#eae4cf"/>
+<rect x="18" y="18" width="5" height="4" fill="#eae4cf"/>
+<rect x="15" y="12" width="2" height="14" fill="#fe612a"/>
+<path d="M13 12H19L16 15Z" fill="#fe612a"/>
+</svg>
