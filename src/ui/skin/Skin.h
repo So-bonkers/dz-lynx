@@ -148,6 +148,18 @@ public:
     virtual void paintRackNotesBox (juce::Graphics& g, juce::Rectangle<float> r) const;
     virtual void paintRackAddBox (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& label, bool hovered) const;
 
+    // --- piano roll (ui/skin/SkinRoll.cpp) ------------------------------------------------------
+    virtual int rollKeyWidth() const { return 50; }
+    virtual int rollKeyHeight() const { return 11; }
+    virtual void paintNote (juce::Graphics& g, juce::Rectangle<float> r, float velocity, bool selected) const;
+    virtual void paintGhostNote (juce::Graphics& g, juce::Rectangle<float> r) const;
+    virtual void paintVelocity (juce::Graphics& g, float x, float bottom, float height, bool selected) const;
+    virtual void paintVelocityHead (juce::Graphics& g, juce::Point<float> at) const; // in the colour set
+    virtual void paintRollRuler (juce::Graphics& g, juce::Rectangle<int> r) const;
+    virtual void paintRollBar (juce::Graphics& g, float x, juce::Rectangle<int> ruler, const juce::String& number) const;
+    // one key of the keyboard; `label` is empty on the keys without a name
+    virtual void paintKey (juce::Graphics& g, juce::Rectangle<float> r, int key, bool lit, const juce::String& label) const;
+
 private:
     const themes::SkinData& skinData;
     struct IconCache;

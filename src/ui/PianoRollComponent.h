@@ -449,8 +449,8 @@ public:
     int rulerYForTests() const { return rulerTop + timelineHeight / 2; }
     juce::Point<int> pointForTests (std::int64_t tick, int key) const { return { (int) tickToX ((double) tick), (keyToY (key) + keyToY (key - 1)) / 2 }; }
 
-    static constexpr int keyboardWidth = 72;
-    static constexpr int blackKeyWidth = keyboardWidth * 16 / 25; // FL's black keys: 64 % of the keyboard (round 190jo FM-17; was 3 / 5)
+    static inline int keyboardWidth = 72; // (a drawn theme's own, applySkinMetrics)
+    static inline int blackKeyWidth = 72 * 16 / 25; // FL's black keys: 64 % of the keyboard (round 190jo FM-17; was 3 / 5)
     static constexpr int toolbarHeight = 32; // the panel title row (Workspace::titleHeight)
     static constexpr int overviewHeight = 16; // the overview strip under the toolbar (round 90)
     // round 190uo (issue #383): as FL 2026's Piano roll (19 px strip, then a 2 px band of its own before the ruler) and the
@@ -508,6 +508,9 @@ public:
     juce::String liveGridTextForCheck() const { return liveGridButton.getButtonText(); }
     // round 190jo (design190ia FM-15): FL's 18 px rows by default (was 14), notes 17 px with a 1 px row line under them
     int undockedRowHeight = 18;
+    int drawnKeyHeight = 0; // the drawn theme's key height while it applies
+    void applySkinMetrics();
+    void lookAndFeelChanged() override;
     int rowHeight = 18; // vertical zoom (Ctrl+middle-drag, Ctrl+Alt+wheel): gesture::minKeyHeight..maxKeyHeight px per key
     static constexpr int scrollBarSize = 12;
 

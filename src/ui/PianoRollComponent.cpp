@@ -308,6 +308,7 @@ private:
 PianoRollComponent::PianoRollComponent (AudioEngine& e)
     : engine (e)
 {
+    applySkinMetrics();
     gpuPlayhead.onHidden = [this] { repaint (playheadColumn (playheadTick)); }; // (round 190ip: painted again)
     knownMode = (int) engine.getSong().mode; // (round 192e)
     knownOpenCount = engine.getOpenCount();
@@ -1765,6 +1766,27 @@ int PianoRollComponent::initialTimeSegments()
 
 bool PianoRollComponent::liveNotes() const { return fitKeysToNotes && ! liveNoteColour.isTransparent() && theme::livelook::active(); }
 
+void PianoRollComponent::lookAndFeelChanged()
+{
+    applySkinMetrics();
+    resized();
+    repaint();
+}
+
+// A drawn theme's keyboard width and starting key height (the mock-up's piano()); LYNX's own otherwise. A key height the
+// user chose stays.
+void PianoRollComponent::applySkinMetrics()
+{
+    const auto* s = skin::active();
+    keyboardWidth = s != nullptr ? s->rollKeyWidth() : 72;
+    blackKeyWidth = keyboardWidth * 16 / 25;
+    if (s != nullptr && rowHeight == 18)
+        rowHeight = s->rollKeyHeight();
+    else if (s == nullptr && drawnKeyHeight != 0 && rowHeight == drawnKeyHeight)
+        rowHeight = 18;
+    drawnKeyHeight = s != nullptr ? s->rollKeyHeight() : 0;
+}
+
 void PianoRollComponent::paint (juce::Graphics& g)
 {
     const uitrace::Scope trace ("PianoRollComponent paint", true, g.getClipBounds());
@@ -1825,13 +1847,16 @@ void PianoRollComponent::paint (juce::Graphics& g)
         const auto mix = [k] (juce::uint8 r, juce::uint8 l) { return (juce::uint8) juce::jlimit (0, 255, juce::roundToInt ((float) r + k * ((float) l - (float) r))); };
         return juce::Colour (mix (row.getRed(), line.getRed()), mix (row.getGreen(), line.getGreen()), mix (row.getBlue(), line.getBlue()));
     };
-    const auto prBar = gridMix (lift (gridBar, 0.06f)), prBeat = gridMix (lift (gridBeat, 0.05f)), prStep = gridMix (lift (gridStep, 0.035f));
-    const auto prRowBlack = rowBlack.interpolatedWith (juce::Colours::black, 0.1f);
+    const auto* drawn = liveNotes() ? nullptr : skin::active();
+    const auto prBar = drawn != nullptr ? skin::Skin::colour (drawn->col().pg3) : gridMix (lift (gridBar, 0.06f));
+    const auto prBeat = drawn != nullptr ? skin::Skin::colour (drawn->col().pg2) : gridMix (lift (gridBeat, 0.05f));
+    const auto prStep = drawn != nullptr ? skin::Skin::colour (drawn->col().pg1) : gridMix (lift (gridStep, 0.035f));
+    const auto prRowBlack = drawn != nullptr ? skin::Skin::colour (drawn->col().rowB) : rowBlack.interpolatedWith (juce::Colours::black, 0.1f);
     // rollup 0.1.31 step 3 (owner: key regions looked much fainter than FL's, pair-01 of round 190nu): a row in the scale
     // (key regions, a chosen scale, Automatic) is the white-key row lifted above the 1 px row line, as FL's in-scale rows
     // are (FL 2026: row 1.18 x its line in luma, out-of-scale rows below the in-scale ones); here 0.07 to textPrimary takes
     // rowWhite from 1.27:1 under the line to 1.18:1 over it, and the out-of-scale rows keep the black-key shade
-    const auto prRowIn = rowWhite.interpolatedWith (textPrimary, 0.07f);
+    const auto prRowIn = drawn != nullptr ? skin::Skin::colour (drawn->col().rowW) : rowWhite.interpolatedWith (textPrimary, 0.07f);
     // issue #205 (round 190lw): a selected note's row band (FL 2026 capture: BANDNOTE)
     const auto rowBand = [] (juce::Colour row, bool live) { return row.interpolatedWith (textPrimary, live ? 0.10f : 0.10f); };
 
@@ -2034,6 +2059,8 @@ void PianoRollComponent::paint (juce::Graphics& g)
 
             // Note grid highlights (Alt+B, round 168g): off, every row looks the same (FL's "BlackKeys" option)
             auto row = gridHighlights && blackKeyRows && isBlackKey (key) ? prRowBlack : rowWhite; // (FL's Default: none, #212)
+            if (drawn != nullptr) // (the drawn themes always tell the black keys' rows apart)
+                row = isBlackKey (key) ? prRowBlack : prRowIn;
             if (gridHighlights && autoRows) // FL's Automatic (round 190jv): the rows out of the guessed key dark; no guess, none
                 row = autoKey < 0 ? rowWhite : scaledetect::inScale (autoKey, key) ? prRowIn : prRowBlack;
             else if (gridHighlights && chosenScale)
@@ -2089,7 +2116,7 @@ void PianoRollComponent::paint (juce::Graphics& g)
                 }
             // (round 190jn: Live's darker line under each row; round 190jo FM-15: FL's 1 px line under every row, the note
             // sits above it)
-            if (liveLookNotes || rowHeight >= 10)
+            if (drawn == nullptr && (liveLookNotes || rowHeight >= 10))
             {
                 if (solidShade) // (the Live look never shades)
                     fillRun (prStep, grid.getX(), grid.getRight(), y + rowHeight - 1, 1);
@@ -2190,6 +2217,11 @@ void PianoRollComponent::paint (juce::Graphics& g)
                 const auto r = noteRect (n);
                 if (r.getRight() < (float) grid.getX() || r.getX() > (float) grid.getRight() || outside (r, 2.0f))
                     continue;
+                if (drawn != nullptr)
+                {
+                    drawn->paintGhostNote (g, r);
+                    continue;
+                }
                 g.setColour (textPrimary.withAlpha (0.14f));
                 g.fillRoundedRectangle (r, 2.0f);
                 g.setColour (textPrimary.withAlpha (0.22f));
@@ -2205,6 +2237,11 @@ void PianoRollComponent::paint (juce::Graphics& g)
             if (outside (r, 2.0f))
                 continue;
             const auto hovered = &n - pattern.notes.data() == hover.ghost;
+            if (drawn != nullptr && ! editGhosts && ! hovered)
+            {
+                drawn->paintGhostNote (g, r);
+                continue;
+            }
             // (round 190jo FM-20: FL's ghosts are full-row bars, 1.48:1 over the field with a 1 px edge, no label: the
             // light text at 14 % with a 22 % edge reads the same on LYNX's dark rows)
             g.setColour (textPrimary.withAlpha (hovered ? 0.20f : editGhosts ? 0.17f : 0.14f));
@@ -2243,6 +2280,11 @@ void PianoRollComponent::paint (juce::Graphics& g)
                 g.fillRect (r);
                 g.setColour (juce::Colours::black);
                 g.drawRect (r, 1.0f);
+            }
+            else if (drawn != nullptr && n.colour == 0 && ! n.muted && ! nolength::is (n)) // (FL's note colours stay)
+            {
+                drawn->paintNote (g, r.reduced (0.0f, 0.5f), hovered ? juce::jmin (1.0f, n.velocity + 0.15f) : n.velocity, selected);
+                fill = skin::Skin::colour (selected ? drawn->col().now : drawn->col().note); // (the label's ink reads it)
             }
             else
             {
@@ -2450,7 +2492,7 @@ void PianoRollComponent::paint (juce::Graphics& g)
         const LaneScope laneScope (*this, laneIndex < (int) stacked.size() ? laneIndex : -1);
         {
             const auto lane = velocityArea();
-            g.setColour (rowWhite); // (round 190jo FM-19: FL's lane is the roll's field with its beat lines, not a darker well)
+            g.setColour (drawn != nullptr ? skin::Skin::colour (drawn->col().velBg) : rowWhite); // (round 190jo FM-19: FL's lane is the roll's field with its beat lines, not a darker well)
             g.fillRect (lane);
             juce::Graphics::ScopedSaveState state (g);
             g.reduceClipRegion (lane);
@@ -2580,6 +2622,11 @@ void PianoRollComponent::paint (juce::Graphics& g)
                             g.drawDashedLine (juce::Line<float> (x, top, (float) tickToX ((double) m.start), top), dash.data(), 2, n.chanceOne ? 1.0f : 2.0f);
                             break;
                         }
+                if (drawn != nullptr && ! bipolar && n.colour == 0 && ! n.muted)
+                {
+                    drawn->paintVelocity (g, x - 2.0f, base, base - top, isSelected (i) || hovered);
+                    continue;
+                }
                 g.setColour (hovered ? colour.brighter (0.3f) : colour.withAlpha (0.8f));
                 g.fillRect (juce::Rectangle<float> (x, juce::jmin (top, base), hovered ? 3.0f : 2.0f, std::abs (base - top)));
                 // round 190oj: FL's event mark in the Pattern layout — a line along the note's length at its value and a ring
@@ -2618,10 +2665,15 @@ void PianoRollComponent::paint (juce::Graphics& g)
     // --- time ruler --------------------------------------------------------
     {
         const auto ruler = juce::Rectangle<int> (keyboardWidth, rulerTop, grid.getWidth(), timelineHeight);
-        g.setColour (bg2);
-        g.fillRect (ruler);
-        g.setColour (border);
-        g.fillRect (ruler.withTop (ruler.getBottom() - 1));
+        if (drawn != nullptr)
+            drawn->paintRollRuler (g, ruler);
+        else
+        {
+            g.setColour (bg2);
+            g.fillRect (ruler);
+            g.setColour (border);
+            g.fillRect (ruler.withTop (ruler.getBottom() - 1));
+        }
         juce::Graphics::ScopedSaveState state (g);
         g.reduceClipRegion (ruler);
         g.setFont (theme::font (theme::type::caption));
@@ -2644,9 +2696,14 @@ void PianoRollComponent::paint (juce::Graphics& g)
         for (auto b = firstBar; b <= lastBar; ++b)
         {
             const auto x = (int) tickToX ((double) (b * bar));
+            const std::int64_t number = songOrigin.has_value() ? polish::songBarNumber (*songOrigin, b, bar) : (std::int64_t) b + 1;
+            if (drawn != nullptr)
+            {
+                drawn->paintRollBar (g, (float) x, ruler, number > 0 ? juce::String (number) : juce::String());
+                continue;
+            }
             g.setColour (textSecondary);
             g.drawVerticalLine (x, (float) rulerTop + 10.0f, (float) headerHeight);
-            const std::int64_t number = songOrigin.has_value() ? polish::songBarNumber (*songOrigin, b, bar) : (std::int64_t) b + 1;
             if (number > 0) // (round 190oj: in the ruler's top row, as FL draws them: centred in the whole ruler, "1" sat under the 4/4 flag)
                 textcache::drawText (g, juce::String (number), x + 3, rulerTop, 40, 11, juce::Justification::centredLeft);
         }
@@ -2774,6 +2831,15 @@ void PianoRollComponent::paint (juce::Graphics& g)
             const auto hovered = key == hover.key && ! pressed;
             const auto colour = keyColour (key);
             const auto width = black ? blackWidth : keyboardWidth - 1;
+
+            if (drawn != nullptr && ! list && padRows.empty())
+            {
+                const auto label = labels.find (key);
+                drawn->paintKey (g, juce::Rectangle<int> (0, y, keyboardWidth - 1, rowHeight).toFloat(), key, pressed,
+                                 label != labels.end() ? lynx::utf8text::toJuce (label->second)
+                                 : (key % 12 == 0 || pressed || hovered) ? keyName (key) : juce::String());
+                continue;
+            }
 
             if (piano)
             {

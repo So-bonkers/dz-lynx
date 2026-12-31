@@ -880,6 +880,7 @@ if(LYNX_BUILD_APP)
         src/ui/skin/SkinWidgets.cpp
         src/ui/skin/SkinPlaylist.cpp
         src/ui/skin/SkinRack.cpp
+        src/ui/skin/SkinRoll.cpp
         src/ui/I18n.cpp
         src/ui/EditorTools.cpp)
 
