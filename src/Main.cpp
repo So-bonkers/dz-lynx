@@ -28,6 +28,7 @@
 #include "engine/FileSort.h"
 #include "platform/Paths.h"
 #include "core/Utf8Path.h"
+#include "core/AppIdentity.h"
 #include "core/PluginTitle.h" // round 190zs (src/Issues190zsCheck.inc, #521 / #522)
 #if JUCE_LINUX // round 191c (src/Issues191cCheck.inc, #530): JUCE fix 421's stand-in display list
 namespace juce { extern std::function<Array<Displays::Display> (float)> lynxDisplaysForChecks; }
@@ -10131,7 +10132,8 @@ public:
     void createMainWindow()
     {
         bindExportDoneSound(); // (round 190qr, #280)
-        mainWindow = std::make_unique<MainWindow> ("LYNX SHARE", *engine); // the brand; getApplicationName() stays "LYNX" (an id: instance lock, X11 WM_CLASS, ALSA client)
+        const auto title = lynx::appidentity::windowTitle (JUCE_APPLICATION_VERSION_STRING);
+        mainWindow = std::make_unique<MainWindow> (lynx::utf8text::toJuce (title), *engine); // the brand; getApplicationName() stays "LYNX" (an id: instance lock, X11 WM_CLASS, ALSA client)
         // round 190rp (decision O-2): the recovery box (MainComponent::checkPreviousSession, 2.5 s after the session
         // starts) names the plugin whose window was open when the last session ended and opens the backup without
         // third-party plugins by default

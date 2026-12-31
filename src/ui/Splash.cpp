@@ -6,6 +6,7 @@
 #include <thread>
 
 #include "core/StartupSound.h"
+#include "core/AppIdentity.h"
 #include "engine/PluginHost.h"
 #include "ui/I18n.h"
 #include "ui/Motion.h" // (issue #520)
@@ -315,23 +316,32 @@ void drawSplashFrame (juce::Graphics& g, const SplashFrame& frame)
         g.setOpacity (1.0f);
     }
 
-    // "LYNX SHARE" (v0.1.20 rename): "LYNX" big, "SHARE" under it in the accent colour, spaced out to the same
-    // width; the letters slide in one after another
+    // DhunZilla is one word; use the smaller brand font when the big one does not fit the existing word area.
     {
-        const juce::String word ("LYNX"), word2 ("SHARE");
-        const auto& big = fonts[0];
-        const auto& small = fonts[1];
+        const juce::String word (lynx::appidentity::name.data());
         const auto left = 300.0f;
         const auto baseline = 150.0f, baseline2 = 188.0f;
-
-        auto lynxWidth = 0.0f;
-        for (int i = 0; i < word.length(); ++i)
-            lynxWidth += juce::GlyphArrangement::getStringWidth (big, word.substring (i, i + 1)) + 3.0f;
-        lynxWidth -= 3.0f;
-        auto shareWidth = 0.0f;
-        for (int i = 0; i < word2.length(); ++i)
-            shareWidth += juce::GlyphArrangement::getStringWidth (small, word2.substring (i, i + 1));
-        const auto tracking = juce::jmax (2.0f, (lynxWidth - shareWidth) / (float) juce::jmax (1, word2.length() - 1));
+        const auto available = 240.0f;
+        auto brand = fonts[0];
+        auto tracking = 3.0f;
+        const auto measure = [&] (const juce::Font& font, float gap) {
+            auto width = 0.0f;
+            for (int i = 0; i < word.length(); ++i)
+                width += juce::GlyphArrangement::getStringWidth (font, word.substring (i, i + 1)) + gap;
+            return width - gap;
+        };
+        auto wordWidth = measure (brand, tracking);
+        if (wordWidth > available)
+        {
+            brand = fonts[1];
+            tracking = 0.0f;
+            wordWidth = measure (brand, tracking);
+            if (wordWidth > available)
+            {
+                const auto scale = available / wordWidth;
+                brand = brand.withHeight (brand.getHeight() * scale);
+            }
+        }
 
         const auto drawWord = [&] (const juce::String& w, const juce::Font& f, float y, float gap, double start, juce::Colour c)
         {
@@ -349,8 +359,7 @@ void drawSplashFrame (juce::Graphics& g, const SplashFrame& frame)
                 x += juce::GlyphArrangement::getStringWidth (f, letter) + gap;
             }
         };
-        drawWord (word, big, baseline, 3.0f, 0.50, colour::textPrimary);
-        drawWord (word2, small, baseline2, tracking, 0.68, colour::accent);
+        drawWord (word, brand, baseline, tracking, 0.50, colour::textPrimary);
 
         // an accent underline that grows after the words
         const auto line = (float) easeOutCubic ((t - 0.95) / 0.35);

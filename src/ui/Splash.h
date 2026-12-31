@@ -10,7 +10,7 @@
 #include "core/Instruments.h"
 #include "ui/Motion.h"
 
-// The start-up splash screen: the app icon (logo by w3teal) drops in with a bounce on a dark card, "LYNX" and the
+// The start-up splash screen: the app icon (logo by w3teal) drops in with a bounce on a dark card, "DhunZilla" and the
 // version slide in, a thin accent bar fills while the app initialises, then it fades out. It is shown
 // only by the normal UI start (never in the command-line modes) and can be turned off, as can the
 // start-up sound, in Options (stored in %APPDATA%\LYNX\ui-options.txt).
@@ -97,7 +97,7 @@ struct SplashFrame
     bool still = false;          // round 190yl: Animations off: the landed card (the progress bar still follows t)
     juce::String status, subtitle, version;
     const juce::Image* logo = nullptr;
-    const juce::Font* fonts = nullptr; // [4]: "LYNX", "SHARE", the subtitle, the small text (nullptr: made here)
+    const juce::Font* fonts = nullptr; // [4]: "DhunZilla" (big and reduced), the subtitle, the small text (nullptr: made here)
 };
 void drawSplashFrame (juce::Graphics& g, const SplashFrame& frame);
 // The fonts drawSplashFrame uses, resolved (their typefaces looked up) on the calling thread.
