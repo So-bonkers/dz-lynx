@@ -145,6 +145,24 @@ public:
         g.fillPath (caret);
     }
 
+    // madder with a row of resist dots under it, as the mock-up's hbar()
+    void paintHeader (juce::Graphics& g, juce::Rectangle<int> bar, bool focused) const override
+    {
+        g.setColour (colour (col().head));
+        g.fillRect (bar);
+        const auto strip = bar.toFloat().removeFromBottom (5.0f);
+        g.setColour (juce::Colour (0xff0a1229));
+        g.fillRect (strip);
+        // (the focused panel's dots are amber: the keys go there)
+        g.setColour (colour (focused ? col().acc : col().text));
+        juce::Path dots;
+        const auto clip = g.getClipBounds().toFloat();
+        for (auto x = (float) bar.getX() + 7.0f; x + 3.0f <= (float) bar.getRight() - 4.0f; x += 6.0f)
+            if (x + 2.0f >= clip.getX() && x - 2.0f <= clip.getRight())
+                dots.addEllipse (x - 1.05f, strip.getY() + 2.5f - 1.05f, 2.1f, 2.1f);
+        g.fillPath (dots);
+    }
+
     void paintPlate (juce::Graphics& g, juce::Rectangle<float> r) const override
     {
         g.setColour (colour (col().bg));

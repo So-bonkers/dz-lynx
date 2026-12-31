@@ -80,6 +80,14 @@ void setActive (const std::string& id)
     juce::Typeface::clearTypefaceCache();
 }
 
+bool inPanelHeader (const juce::Component& c)
+{
+    for (auto* parent = c.getParentComponent(); parent != nullptr; parent = parent->getParentComponent())
+        if (parent->getProperties().contains (panelFrameProperty))
+            return parent->getLocalArea (&c, c.getLocalBounds()).getCentreY() <= panelHeaderHeight;
+    return false;
+}
+
 void applyColours()
 {
     static const auto builtInKeyWhite = theme::colour::keyWhite;
@@ -313,18 +321,6 @@ TopBarLayout Skin::topBarLayout (int width) const
     if (cx + 340 + 6 <= width)
         l.generate = { juce::jmax (cx, 1572), 42, 340, 54 };
 
-    // the strip of extra controls, under the bar at the right
-    const auto e = juce::jmax (0, width - 348);
-    const auto top = l.height + 4;
-    l.extrasPlate = { e, top, 340, 54 };
-    l.snap = { e + 6, top + 2, 26, 24 };
-    l.grid = { e + 36, top + 3, 150, 22 };
-    l.pattern = { e + 36, top + 29, 150, 22 };
-    l.newPattern = { e + 190, top + 28, 26, 24 };
-    l.patternMenu = { e + 218, top + 28, 26, 24 };
-    block (l.extraToggles, e + 252);
-    for (auto& cell : l.extraToggles)
-        cell.translate (0, top + 2 - 44);
     return l;
 }
 
@@ -342,6 +338,27 @@ void Skin::paintGenerateButton (juce::Graphics& g, juce::Rectangle<float> r, con
     detail.weight = 600;
     detail.maxWidth = r.getWidth() - 100.0f;
     text (g, subtitle, r.getX() + 66.0f, r.getY() + 43.0f, colour (col().onAcc), detail);
+}
+
+void Skin::paintHeader (juce::Graphics& g, juce::Rectangle<int> bar, bool) const
+{
+    g.setColour (colour (col().head));
+    g.fillRect (bar);
+}
+
+void Skin::paintHeaderTool (juce::Graphics& g, juce::Rectangle<float> r, Icon which, ButtonState state) const
+{
+    const auto side = juce::jmin (22.0f, r.getWidth(), r.getHeight());
+    const auto box = r.withSizeKeepingCentre (side, side);
+    if (state.on || state.hover || state.down)
+    {
+        g.setColour (state.on ? colour (col().acc) : juce::Colours::white.withAlpha (0.14f));
+        g.fillRect (box);
+    }
+    juce::Graphics::ScopedSaveState saved (g);
+    g.beginTransparencyLayer (state.enabled ? 1.0f : 0.4f);
+    icon (g, which, box.withSizeKeepingCentre (16.0f, 16.0f), state.on ? Surface::on : Surface::head);
+    g.endTransparencyLayer();
 }
 
 void Skin::paintPlate (juce::Graphics& g, juce::Rectangle<float> r) const

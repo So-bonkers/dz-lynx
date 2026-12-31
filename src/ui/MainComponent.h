@@ -1509,9 +1509,10 @@ private:
     void skinBarTick();
     void setUpSkinParts();
     bool skinBarShown = false;
-    bool skinExtrasShown = false; // View > Extra controls
-    std::unique_ptr<juce::Component> skinExtrasPlate, skinGenerate;
-    void layoutSkinExtras();
+    std::unique_ptr<juce::Component> skinGenerate;
+    // the controls the mock-up's bar has no place for, on the title bars they belong to
+    std::unique_ptr<juce::Component> skinPlaylistTools, skinRackTools, skinRollTools;
+    void placeSkinHeaderTools();
     skin::TopBarLayout skinLayout;
     IconButton skinToStartButton { "skinToStart", Icon::toStart }, skinSettingsButton { "skinSettings", Icon::settings };
     juce::String skinLoopShown;

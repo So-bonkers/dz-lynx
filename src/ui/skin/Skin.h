@@ -53,9 +53,6 @@ struct TopBarLayout
     std::array<juce::Rectangle<int>, 6> recordToggles, windowToggles;
     // LYNX's controls the mock-up has no place for (they sit where its Generate music button is)
     juce::Rectangle<int> generate; // "Generate music" (greyed until there is a generator)
-    // the extra controls' strip under the bar (View > Extra controls), until they move into the panel headers
-    juce::Rectangle<int> extrasPlate, snap, grid, pattern, newPattern, patternMenu;
-    std::array<juce::Rectangle<int>, 6> extraToggles; // punch, blend, record options / tap tempo, audio editor, MIDI light
 };
 
 class Skin
@@ -90,6 +87,10 @@ public:
     // everything of the top bar that no component draws: the strips, the plates and windows, the wordmark
     virtual void paintTopBar (juce::Graphics& g, const TopBarLayout& layout, int width) const;
     virtual void paintGenerateButton (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& subtitle) const;
+    // a panel's title bar (all of `bar`); `focused`: the panel the keys go to
+    virtual void paintHeader (juce::Graphics& g, juce::Rectangle<int> bar, bool focused) const;
+    // a tool button on a title bar (on: lit)
+    virtual void paintHeaderTool (juce::Graphics& g, juce::Rectangle<float> r, Icon icon, ButtonState state) const;
     virtual void paintPlate (juce::Graphics& g, juce::Rectangle<float> r) const;   // a framed block of controls
     virtual void paintWindow (juce::Graphics& g, juce::Rectangle<float> r) const;  // a read-out window
     // a round transport button filling `r` (its rim included); `big`: the play button
@@ -115,4 +116,9 @@ void setActive (const std::string& id); // themes::Spec::skin (message thread)
 void applyColours();
 
 std::unique_ptr<Skin> makeAjrakhSkin (const themes::SkinData& data);
+
+// whether `c` sits on a panel's title bar (inside a workspace panel's frame, within its top row)
+bool inPanelHeader (const juce::Component& c);
+constexpr const char* panelFrameProperty = "lynxPanelFrame";
+constexpr int panelHeaderHeight = 32; // Workspace::titleHeight
 } // namespace lynx::skin

@@ -1,6 +1,7 @@
 #include "core/NoteFinePitch.h"
 #include "core/LayoutStyle.h"
 #include "engine/SafeText.h"
+#include "ui/skin/Skin.h"
 #include "ui/Motion.h"
 #include "ui/FlMods.h"
 #include "ui/EditorTools.h"
@@ -403,7 +404,7 @@ void ToolStrip::resized()
 
 void ToolStrip::paint (juce::Graphics& g)
 {
-    if (buttons.empty())
+    if (buttons.empty() || skin::active() != nullptr) // (a drawn theme's title bar has no wells behind its tools)
         return;
     for (const auto& r : wells)
     {

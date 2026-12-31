@@ -1,3 +1,4 @@
+#include "ui/skin/Skin.h"
 #include "ui/Workspace.h"
 #include "ui/KeyText.h" // round 190uv (issue #393)
 #include "core/ViewExtras.h" // round 190so (#305)
@@ -89,6 +90,7 @@ public:
         // paints every pixel: the panels it covers (a maximised Mixer over the Playlist, a floating Piano roll)
         // are not painted under it (round 151: the hidden Playlist cost 13-19 ms a frame behind the Mixer)
         setOpaque (true);
+        getProperties().set (skin::panelFrameProperty, true);
         refreshButtons();
     }
 
@@ -141,6 +143,19 @@ public:
         if (accessory != nullptr)
             addAndMakeVisible (accessory);
 
+        raiseTitleBar();
+        resized();
+    }
+
+    // controls at the right end of the title bar, before the window buttons (not owned)
+    void setExtras (juce::Component* c, int width)
+    {
+        if (extras != nullptr && extras != c)
+            removeChildComponent (extras);
+        extras = c;
+        extrasWidth = width;
+        if (c != nullptr)
+            addAndMakeVisible (c);
         raiseTitleBar();
         resized();
     }
@@ -210,6 +225,11 @@ public:
     {
         using namespace theme;
         g.fillAll (colour::bg2);
+        if (const auto* s = skin::active())
+        {
+            s->paintHeader (g, { 0, 0, getWidth(), Workspace::titleHeight }, focused);
+            return;
+        }
         auto strip = getLocalBounds().removeFromTop (Workspace::titleHeight);
         g.setColour (colour::bg3);
         g.fillRect (strip);
@@ -220,6 +240,15 @@ public:
     void paintOverChildren (juce::Graphics& g) override
     {
         using namespace theme;
+        if (skin::active() != nullptr)
+        {
+            if (! owner.isDetached (panel))
+            {
+                g.setColour (juce::Colour (0xff8a94b4));
+                ui::paths::drawRect (g, getLocalBounds(), 1);
+            }
+            return;
+        }
 
         if (focused) // the focused panel gets the accent along its title
         {
@@ -243,9 +272,20 @@ public:
         return all;
     }
 
+    static skin::TextStyle headerTitleStyle()
+    {
+        skin::TextStyle t;
+        t.px = 15.5f;
+        t.weight = 600;
+        t.face = skin::Face::title;
+        return t;
+    }
+
     // the width the menu button and the title take at the left of the title bar
     int titleWidth() const
     {
+        if (const auto* s = skin::active())
+            return 34 + juce::roundToInt (s->textWidth (title, headerTitleStyle())) + 14 + (accessory != nullptr ? accessoryWidth + 8 : 0);
         const auto text = juce::roundToInt (juce::GlyphArrangement::getStringWidth (juce::Font (theme::font (theme::type::body, true)), title));
         return 4 + menuSize + 6 + text + 12 + (accessory != nullptr ? accessoryWidth + 8 : 0);
     }
@@ -269,11 +309,22 @@ public:
         const auto rightInset = getWidth() - (strip.getRight() - 4);
         juce::ignoreUnused (buttonsRight);
 
-        menuButton.setBounds (4, 3, menuSize, Workspace::titleHeight - 6);
+        const auto drawn = skin::active() != nullptr;
+        menuButton.setIcon (drawn && icon != Icon::none ? icon : Icon::panelMenu); // (the mock-up's panel icon opens the menu)
+        menuButton.setBounds (drawn ? juce::Rectangle<int> (8, 2, menuSize, menuSize) : juce::Rectangle<int> (4, 3, menuSize, Workspace::titleHeight - 6));
         // #229 (round 190nq): a narrow panel first drops its caption, as FL's Channel rack does, then gives the title tools
         // only the room left before the buttons (they hide what doesn't fit) instead of running under them
         // (round 192e: beside title tools the editor's own toolbar keeps the room of its "More tools" button)
-        const auto toolsEnd = strip.getRight() - (accessory != nullptr && sharer != nullptr ? 52 : 0);
+        auto freeRight = strip.getRight();
+        int extrasRoom = 0;
+        if (extras != nullptr)
+        {
+            const auto room = juce::jmin (extrasWidth, juce::jmax (0, freeRight - titleWidth() - 8));
+            extras->setBounds (freeRight - 4 - room, 1, room, Workspace::titleHeight - 6);
+            extrasRoom = room + 10;
+            freeRight -= extrasRoom;
+        }
+        const auto toolsEnd = freeRight - (accessory != nullptr && sharer != nullptr ? 52 : 0);
         const auto fullLabel = titleWidth() - (accessory != nullptr ? accessoryWidth + 8 : 0);
         const auto labelWidth = workspace::titleCaptionFits (fullLabel, accessory != nullptr ? accessoryWidth : 0, toolsEnd)
                                     ? fullLabel : 4 + menuSize + 6;
@@ -292,7 +343,7 @@ public:
                 content->setBounds (getLocalBounds().withTrimmedTop (1).reduced (inset, 0).withTrimmedBottom (inset));
                 // (round 192e: from where the title tools really end, when the caption or some of their room went)
                 const auto left = accessory != nullptr ? accessory->getRight() + 8 : titleWidth();
-                sharer->setTitleBarInsets (juce::jmax (0, left - inset), juce::jmax (0, rightInset - inset));
+                sharer->setTitleBarInsets (juce::jmax (0, left - inset), juce::jmax (0, rightInset + extrasRoom - inset));
             }
             else
                 content->setBounds (getLocalBounds().withTrimmedTop (Workspace::titleHeight).reduced (inset, 0).withTrimmedBottom (inset));
@@ -521,6 +572,12 @@ private:
         void paint (juce::Graphics& g) override
         {
             using namespace theme;
+            if (const auto* s = skin::active())
+            {
+                s->paintHeader (g, { 0, 0, frame.getWidth(), Workspace::titleHeight }, frame.isFocusedPanel());
+                s->text (g, frame.getTitle(), 34.0f, 18.5f, juce::Colour (s->col().headT), headerTitleStyle());
+                return;
+            }
             g.setColour (colour::bg3);
             g.fillRect (getLocalBounds().withTrimmedTop (2));
             g.setColour (frame.isFocusedPanel() ? colour::textPrimary : colour::textSecondary);
@@ -539,7 +596,7 @@ private:
         titleLabel.toFront (false);
 
         for (auto* c : { (juce::Component*) accessory, (juce::Component*) &menuButton, (juce::Component*) &dockButton,
-                         (juce::Component*) &maximiseButton, (juce::Component*) &closeButton })
+                         (juce::Component*) &maximiseButton, (juce::Component*) &closeButton, extras.getComponent() })
             if (c != nullptr)
                 c->toFront (false);
     }
@@ -552,6 +609,8 @@ private:
     SharesTitleBar* sharer = nullptr;
     juce::Component* accessory = nullptr;
     int accessoryWidth = 0;
+    juce::Component::SafePointer<juce::Component> extras;
+    int extrasWidth = 0;
     juce::String title, titleTooltip;
     Icon icon = Icon::none;
     bool focused = false, dragging = false;
@@ -942,6 +1001,11 @@ void Workspace::setTitleTooltip (Panel panel, const juce::String& tooltip)
 std::vector<juce::Rectangle<int>> Workspace::titleButtonsForCheck (Panel panel) const
 {
     return frames[(std::size_t) panel]->titleButtons (*this);
+}
+
+void Workspace::setHeaderExtras (Panel panel, juce::Component* extras, int width)
+{
+    frames[(std::size_t) panel]->setExtras (extras, width);
 }
 
 void Workspace::setTitleAccessory (Panel panel, juce::Component* accessory, int width)

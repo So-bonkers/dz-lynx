@@ -1,4 +1,5 @@
 #include "core/NoteFinePitch.h"
+#include "ui/skin/Skin.h"
 #include "ui/QuickPick.h" // (round 190zp-c)
 #include "ui/MenuCustomUi.h" // round 190tr (#300)
 #include "engine/SafeText.h"
@@ -1803,6 +1804,8 @@ void PianoRollComponent::paint (juce::Graphics& g)
     g.fillAll (bg1);
     g.setColour (bg3);
     g.fillRect (0, 0, getWidth(), toolbarHeight);
+    if (const auto* s = skin::active())
+        s->paintHeader (g, { 0, -1, getWidth(), toolbarHeight }, false);
     g.setColour (border);
     g.fillRect (0, toolbarHeight - 1, getWidth(), 1);
 
@@ -2948,6 +2951,8 @@ void PianoRollComponent::paint (juce::Graphics& g)
     // top-left corner: channel name
     g.setColour (bg3);
     g.fillRect (0, 0, keyboardWidth, toolbarHeight);
+    if (const auto* s = skin::active())
+        s->paintHeader (g, { 0, -1, getWidth(), toolbarHeight }, false);
     g.setColour (bg2);
     g.fillRect (0, toolbarHeight, keyboardWidth, headerHeight - toolbarHeight);
     g.setColour (border);

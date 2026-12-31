@@ -38,6 +38,8 @@ public:
     void setTitleTooltip (Panel panel, const juce::String& tooltip);
     // A control shown in the title bar after the title (not owned), e.g. the Channel Rack's swing knob.
     void setTitleAccessory (Panel panel, juce::Component* accessory, int width);
+    // Controls at the right end of the title bar (not owned), before the window buttons; nullptr takes them away.
+    void setHeaderExtras (Panel panel, juce::Component* extras, int width);
 
     // F-key behaviour (see Layout::toggle). Returns true if the panel is visible afterwards.
     bool toggle (Panel panel);

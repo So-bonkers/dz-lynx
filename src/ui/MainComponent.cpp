@@ -16136,11 +16136,6 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
     }
     else if (index == 2)
     {
-        if (skinBarShown)
-            menu.addItem (tr ("Extra controls"), true, skinExtrasShown, [this] {
-                skinExtrasShown = ! skinExtrasShown;
-                resized();
-            });
         // rollup 0.1.30 step 7 (owner, QA-8): in the Clip-launch and Simple layouts the View menu keeps the views and the
         // switches people use often, and the rarely used window and tool items go to one "Windows and tools" submenu, so
         // that the menu fits a 1080p screen at 150 % (it had 41 rows: taller than the screen, JUCE split it). The Pattern

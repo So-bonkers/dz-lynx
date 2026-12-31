@@ -2,6 +2,7 @@
 
 #include <utility>
 #include "engine/CrossClipboard.h" // (round 190yv: the paste preview keeps an incoming payload)
+#include "ui/skin/Skin.h"
 #include "ui/AccessibilityLynx.h" // (round 190zg-b, K-a11yScreenReader d5a8e4)
 #include "ui/MenuKey.h" // (round 190yv, a11yKeyboard 4d044a)
 #include "ui/DragSongWatch.h"
@@ -2411,6 +2412,8 @@ public:
         const auto bandWidth = (clipGrid != nullptr ? picker.getRight() : PatternPicker::width) + cablesWidth();
         g.setColour (theme::colour::bg3);
         g.fillRect (0, 0, bandWidth, PlaylistComponent::toolbarHeight);
+        if (const auto* s = skin::active())
+            s->paintHeader (g, { 0, -1, getWidth(), PlaylistComponent::toolbarHeight }, false);
         g.setColour (theme::colour::border);
         g.fillRect (0, PlaylistComponent::toolbarHeight - 1, bandWidth, 1);
     }

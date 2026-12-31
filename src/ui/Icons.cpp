@@ -1660,6 +1660,13 @@ bool IconButton::tileCacheUsable (juce::Graphics& g, int& scale) const
 
 void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
+    if (const auto* s = skin::active(); s != nullptr && look != Look::skin && icon != Icon::none && text.isEmpty() && skin::inPanelHeader (*this))
+    {
+        s->paintHeaderTool (g, getLocalBounds().toFloat(), icon, { getToggleState(), highlighted, down, isEnabled() });
+        if (badge.isNotEmpty())
+            paintBadge (g);
+        return;
+    }
     paintButtonBody (g, highlighted, down);
     if (badge.isNotEmpty()) // (round 190pa)
         paintBadge (g);

@@ -9,16 +9,6 @@ namespace lynx
 {
 namespace
 {
-// the ground of the extra controls' strip
-struct SkinStripPlate final : juce::Component
-{
-    void paint (juce::Graphics& g) override
-    {
-        if (const auto* s = skin::active())
-            s->paintPlate (g, getLocalBounds().toFloat());
-    }
-};
-
 // "Generate music": drawn as the theme draws it, greyed, and doing nothing until there is a generator
 struct SkinGenerateButton final : juce::Component,
                                   juce::SettableTooltipClient
@@ -40,6 +30,45 @@ struct SkinGenerateButton final : juce::Component,
         picture.desaturate();
         g.setOpacity (0.6f);
         g.drawImage (picture, getLocalBounds().toFloat());
+    }
+};
+
+// controls on a panel's title bar, left to right; a null component is a gap where `caption` is written
+struct SkinHeaderTools final : juce::Component
+{
+    std::vector<std::pair<juce::Component*, int>> items;
+    juce::String caption;
+    int captionX = 0;
+
+    int idealWidth() const
+    {
+        int w = 0;
+        for (const auto& [c, width] : items)
+            w += width + 4;
+        return w;
+    }
+
+    void resized() override
+    {
+        int x = 0;
+        for (const auto& [c, width] : items)
+        {
+            if (c != nullptr)
+                c->setBounds (x, (getHeight() - 22) / 2 + 1, width, 22);
+            else
+                captionX = x;
+            x += width + 4;
+        }
+    }
+
+    void paint (juce::Graphics& g) override
+    {
+        const auto* s = skin::active();
+        if (s == nullptr || caption.isEmpty())
+            return;
+        skin::TextStyle style;
+        style.px = 12.5f;
+        s->text (g, caption, (float) captionX, 18.0f, juce::Colour (s->col().headT2), style);
     }
 };
 } // namespace
@@ -64,13 +93,13 @@ void MainComponent::setUpSkinParts()
         setUpLookParts(); // (the loop switch and the signature box are the other layouts' parts)
     if (skinToStartButton.getParentComponent() != nullptr)
         return;
-    skinExtrasPlate = std::make_unique<SkinStripPlate>();
-    addChildComponent (*skinExtrasPlate);
     auto generate = std::make_unique<SkinGenerateButton>();
     generate->setTooltip (tr ("Generate music is not available yet"));
     generate->setEnabled (false);
     addChildComponent (*generate);
     skinGenerate = std::move (generate);
+    for (auto* tools : { &skinPlaylistTools, &skinRackTools, &skinRollTools })
+        *tools = std::make_unique<SkinHeaderTools>();
     for (auto* b : { &skinToStartButton, &skinSettingsButton })
     {
         addChildComponent (b);
@@ -105,7 +134,7 @@ void MainComponent::layoutSkinToolbar()
                                         &pluginPickerButton, &timeDisplay, &secondaryTime, &songPosition, &masterVolume, &masterPitch, &perfMeter,
                                         &chordPanel, &keyPanel, &output, &tweakReadout, &midiLight, &multilinkButton, &linkToggle, &gridBox,
                                         &snapToggleButton, &pinnedBar, &workTimePanel, &overflowButton, &paletteButton, &layoutSwitchButton,
-                                        skinExtrasPlate.get(), skinGenerate.get(), &skinToStartButton, &skinSettingsButton, &hintBar };
+                                        skinGenerate.get(), &skinToStartButton, &skinSettingsButton, &hintBar };
     for (auto& b : panelButtons)
         all.push_back (&b);
     for (auto* c : lookOnlyParts())
@@ -155,6 +184,7 @@ void MainComponent::layoutSkinToolbar()
     button (exportButton, l.exportAudio, Style::plain);
     button (paletteButton, l.search, Style::plain);
     button (skinSettingsButton, l.settings, Style::plain);
+    placeSkinHeaderTools(); // (also with the top bar hidden)
     if (! visible)
         return;
 
@@ -188,44 +218,35 @@ void MainComponent::layoutSkinToolbar()
         button (*record[i], l.recordToggles[i], Style::toggle);
         button (*windows[i], l.windowToggles[i], Style::toggle);
     }
-    layoutSkinExtras();
     skinBarTick();
 }
 
-// the controls the mock-up's bar has no place for, in a strip under it (they belong in the panel headers)
-void MainComponent::layoutSkinExtras()
+// The controls the mock-up's bar has no place for, on the title bar of the panel they act on. They stay MainComponent's
+// members (their clicks, menus and hints as before); only their parent changes while a drawn theme's bar is on.
+void MainComponent::placeSkinHeaderTools()
 {
-    const auto& l = skinLayout;
-    IconButton* toggles[] { &punchButton, &blendButton, &recordMenuButton, &tapTempoButton, &audioEditorButton };
-    std::vector<juce::Component*> parts { &snapToggleButton, &gridBox, &patternBox, &newPatternButton, &patternMenuButton, &midiLight };
-    for (auto* b : toggles)
-        parts.push_back (b);
-    if (! skinExtrasShown)
-    {
-        skinExtrasPlate->setVisible (false);
-        for (auto* c : parts)
-            c->setVisible (false);
-        return;
-    }
-    auto put = [] (juce::Component& c, juce::Rectangle<int> r) {
-        c.setBounds (r);
-        c.setVisible (true);
-        c.toFront (false);
+    auto fill = [] (juce::Component& host, std::vector<std::pair<juce::Component*, int>> items, const juce::String& caption) {
+        auto& tools = static_cast<SkinHeaderTools&> (host);
+        tools.items = std::move (items);
+        tools.caption = caption;
+        for (const auto& [c, width] : tools.items)
+            if (c != nullptr)
+                tools.addAndMakeVisible (c);
+        tools.resized();
+        return tools.idealWidth();
     };
-    put (*skinExtrasPlate, l.extrasPlate);
-    for (std::size_t i = 0; i < std::size (toggles); ++i)
-    {
-        toggles[i]->setSkinStyle (IconButton::SkinStyle::toggle);
-        put (*toggles[i], l.extraToggles[i]);
-    }
-    for (auto* b : { &snapToggleButton, &newPatternButton, &patternMenuButton })
-        b->setSkinStyle (IconButton::SkinStyle::toggle);
-    put (snapToggleButton, l.snap);
-    put (gridBox, l.grid);
-    put (patternBox, l.pattern);
-    put (newPatternButton, l.newPattern);
-    put (patternMenuButton, l.patternMenu);
-    put (midiLight, l.extraToggles[5]);
+    for (auto* b : { &punchButton, &blendButton, &recordMenuButton, &tapTempoButton, &audioEditorButton, &snapToggleButton, &newPatternButton,
+                     &patternMenuButton })
+        b->setLook (IconButton::Look::standard);
+    const auto snapCaption = tr ("Snap");
+    const auto captionWidth = juce::roundToInt (skin::active()->textWidth (snapCaption, {})) + 2;
+    workspace.setHeaderExtras (Panel::playlist, skinPlaylistTools.get(),
+                               fill (*skinPlaylistTools, { { &punchButton, 22 }, { &tapTempoButton, 22 }, { &audioEditorButton, 22 }, { nullptr, captionWidth },
+                                                           { &snapToggleButton, 22 }, { &gridBox, 140 } }, snapCaption));
+    workspace.setHeaderExtras (Panel::channelRack, skinRackTools.get(),
+                               fill (*skinRackTools, { { &newPatternButton, 22 }, { &patternMenuButton, 22 } }, {}));
+    workspace.setHeaderExtras (Panel::pianoRoll, skinRollTools.get(),
+                               fill (*skinRollTools, { { &blendButton, 22 }, { &recordMenuButton, 22 }, { &midiLight, 22 } }, {}));
 }
 
 // back to the FL toolbar (another theme, or the Simple / Clip-launch layout)
@@ -236,8 +257,12 @@ void MainComponent::leaveSkinToolbar()
     keyPanel.skinned = masterVolume.skinned = masterPitch.skinned = output.skinned = false;
     skinToStartButton.setVisible (false);
     skinSettingsButton.setVisible (false);
-    skinExtrasPlate->setVisible (false);
     skinGenerate->setVisible (false);
+    for (const auto panel : { Panel::playlist, Panel::channelRack, Panel::pianoRoll })
+        workspace.setHeaderExtras (panel, nullptr, 0);
+    for (auto* c : std::initializer_list<juce::Component*> { &punchButton, &blendButton, &recordMenuButton, &tapTempoButton, &audioEditorButton,
+                                                             &snapToggleButton, &newPatternButton, &patternMenuButton, &gridBox, &midiLight })
+        addChildComponent (c);
     menuBar.getProperties().set ("lynxSkinMenuBar", false);
     menuBar.getProperties().set ("lynxMenuLaidOut", juce::var());
     for (auto* b : { &newButton, &openButton, &saveButton, &exportButton, &undoButton, &redoButton, &audioEditorButton, &playButton, &stopButton,

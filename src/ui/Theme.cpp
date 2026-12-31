@@ -2339,6 +2339,21 @@ void LookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool, 
     const auto bounds = juce::Rectangle<float> (0.0f, 0.0f, (float) width, (float) height).reduced (0.5f);
     const auto hover = box.isMouseOver (true) && box.isEnabled();
     const auto own = box.findColour (juce::ComboBox::backgroundColourId);
+    if (const auto* s = skin::active(); s != nullptr && skin::inPanelHeader (box))
+    {
+        // a drawn theme's drop on a title bar: a square field with a filled caret
+        const auto field = juce::Rectangle<int> (0, 0, width, height);
+        g.setColour (juce::Colour (hover ? s->col().selRow : s->col().field));
+        g.fillRect (field);
+        g.setColour (juce::Colour (s->col().fline));
+        g.drawRect (field, 1);
+        juce::Path caret;
+        const auto x = (float) width - 14.0f, y = (float) height * 0.5f - 2.0f;
+        caret.addTriangle (x, y, x + 7.0f, y, x + 3.5f, y + 4.5f);
+        g.setColour (juce::Colour (s->col().text2));
+        g.fillPath (caret);
+        return;
+    }
     // LYNX's own box (bg4) follows the button rule (round 190je): bg5 under the mouse, a 1 px outline at 3:1
     const auto look = buttonColours (themes::ButtonKind::secondary, false, hover ? 1.0f : 0.0f, false, box.isEnabled());
     fillRounded (g, bounds, radius::md, own == bg4 ? look.fill : hover ? bg5 : own);

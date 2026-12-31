@@ -1,6 +1,7 @@
 #include <cstring>
 #include "engine/SafeText.h"
 #include <mutex>
+#include "ui/skin/Skin.h"
 #include "ui/KeyText.h" // round 190uv (issue #393)
 #include "core/ClipCues.h" // (issues #376, #377)
 #include "core/PastePreview.h" // round 190yv (B-Q2)
@@ -4501,6 +4502,8 @@ void PlaylistComponent::paintBody (juce::Graphics& g)
     // toolbar band, and the corner left of the ruler
     g.setColour (colour::bg3);
     g.fillRect (0, 0, getWidth(), toolbarHeight);
+    if (const auto* s = skin::active()) // (the frame's title bar, 1 px higher than this editor)
+        s->paintHeader (g, { 0, -1, getWidth(), toolbarHeight }, false);
     g.setColour (colour::bg2);
     g.fillRect (0, toolbarHeight, headerWidth, headerHeight - toolbarHeight);
     g.setColour (colour::border);
