@@ -149,8 +149,35 @@ void HintBar::paintSkinned (juce::Graphics& g)
     auto line = current.text;
     if (current.value.isNotEmpty())
         line << (line.isEmpty() ? "" : ": ") << current.value;
+    line = line.replaceCharacter ('\n', ' ');
+
+    // one clean line, as the mock-up's: a long hint's parts (two spaces apart) are shown while they fit whole; a first
+    // part that is too long by itself ends at a word
     skin::TextStyle style;
-    style.maxWidth = (float) getWidth();
-    s.text (g, line.replaceCharacter ('\n', ' '), 0.0f, (float) getHeight() * 0.5f + 4.5f, juce::Colour (s.col().text2), style);
+    const auto room = (float) getWidth();
+    auto rest = line;
+    juce::String shown;
+    while (rest.isNotEmpty())
+    {
+        const auto gap = rest.indexOf ("  ");
+        const auto part = (gap < 0 ? rest : rest.substring (0, gap)).trim();
+        const auto longer = shown.isEmpty() ? part : shown + "  " + part;
+        if (s.textWidth (longer, style) > room)
+            break;
+        shown = longer;
+        rest = gap < 0 ? juce::String() : rest.substring (gap).trimStart();
+    }
+    if (shown.isEmpty())
+    {
+        shown = line.upToFirstOccurrenceOf ("  ", false, false);
+        // (first at a clause's end, else at a word's)
+        for (const auto* mark : { " (", "; ", ": " })
+            if (const auto cut = shown.lastIndexOf (mark); cut > 0 && s.textWidth (shown, style) > room)
+                shown = shown.substring (0, cut);
+        while (shown.containsChar (' ') && s.textWidth (shown, style) > room)
+            shown = shown.upToLastOccurrenceOf (" ", false, false).trimCharactersAtEnd (" ,;:(");
+        style.maxWidth = room; // (a single word wider than the room)
+    }
+    s.text (g, shown, 0.0f, (float) getHeight() * 0.5f + 4.5f, juce::Colour (s.col().text2), style);
 }
 } // namespace lynx::ui

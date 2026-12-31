@@ -16122,3 +16122,8 @@ countries: es mx ar co cl pe ve
 "Not in time with the lead" = "Fuera de tiempo con la principal"
 "key" = "tono"
 "time" = "compás"
+"Generate music" = "Generar música"
+"Generate music is not available yet" = "Generar música aún no está disponible"
+"{0} s at {1} BPM in {2}" = "{0} s a {1} BPM en {2}"
+"{0} s at {1} BPM" = "{0} s a {1} BPM"
+"Extra controls" = "Controles adicionales"

@@ -16119,3 +16119,8 @@ countries: ru by kz
 "Not in time with the lead" = "Не совпадает с основным вокалом"
 "key" = "тональность"
 "time" = "размер"
+"Generate music" = "Создать музыку"
+"Generate music is not available yet" = "Создание музыки пока недоступно"
+"{0} s at {1} BPM in {2}" = "{0} с, {1} BPM, {2}"
+"{0} s at {1} BPM" = "{0} с, {1} BPM"
+"Extra controls" = "Дополнительные элементы управления"

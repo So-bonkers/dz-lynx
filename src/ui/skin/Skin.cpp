@@ -259,8 +259,6 @@ TopBarLayout Skin::topBarLayout (int width) const
     const auto right = juce::jmax (width, 1280);
     auto icon = [] (int x) { return juce::Rectangle<int> (x - 4, 4, 26, 26); };
     const auto x = right - 620;
-    l.newFile = icon (x - 56);
-    l.openFile = icon (x - 28);
     l.undo = icon (x);
     l.redo = icon (x + 28);
     l.save = icon (x + 56);
@@ -270,7 +268,7 @@ TopBarLayout Skin::topBarLayout (int width) const
     l.readouts = { x + 184, 6, right - (x + 184) - 4, 24 };
     const auto centre = juce::jmin (1040, right - 880);
     l.title = { centre, 4, 180, 28 }; // (drawn from its left edge, as the mock-up)
-    l.hint = { 612, 5, juce::jmax (0, juce::jmin (l.title.getX() - 8, x - 64) - 612), 26 };
+    l.hint = { 612, 5, juce::jmax (0, juce::jmin (l.title.getX() - 8, x - 8) - 612), 26 };
 
     // the transport row, left to right as the mock-up's
     const auto round = [] (int cx, int r) { return juce::Rectangle<int> (cx - r - 3, 69 - r - 3, 2 * r + 6, 2 * r + 6); };
@@ -313,17 +311,37 @@ TopBarLayout Skin::topBarLayout (int width) const
     cx += 96 + 82 + 16;
 
     if (cx + 340 + 6 <= width)
-    {
-        const auto e = juce::jmax (cx, 1572);
-        l.extrasPlate = { e, 42, 340, 54 };
-        l.snap = { e + 6, 44, 26, 24 };
-        l.grid = { e + 36, 45, 150, 22 };
-        l.pattern = { e + 36, 71, 150, 22 };
-        l.newPattern = { e + 190, 70, 26, 24 };
-        l.patternMenu = { e + 218, 70, 26, 24 };
-        block (l.extraToggles, e + 252);
-    }
+        l.generate = { juce::jmax (cx, 1572), 42, 340, 54 };
+
+    // the strip of extra controls, under the bar at the right
+    const auto e = juce::jmax (0, width - 348);
+    const auto top = l.height + 4;
+    l.extrasPlate = { e, top, 340, 54 };
+    l.snap = { e + 6, top + 2, 26, 24 };
+    l.grid = { e + 36, top + 3, 150, 22 };
+    l.pattern = { e + 36, top + 29, 150, 22 };
+    l.newPattern = { e + 190, top + 28, 26, 24 };
+    l.patternMenu = { e + 218, top + 28, 26, 24 };
+    block (l.extraToggles, e + 252);
+    for (auto& cell : l.extraToggles)
+        cell.translate (0, top + 2 - 44);
     return l;
+}
+
+void Skin::paintGenerateButton (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& subtitle) const
+{
+    g.setColour (colour (col().acc));
+    g.fillRect (r);
+    TextStyle name;
+    name.px = 21.0f;
+    name.weight = 700;
+    name.face = Face::title;
+    text (g, tr ("Generate music"), r.getX() + 66.0f, r.getY() + 24.0f, colour (col().onAcc), name);
+    TextStyle detail;
+    detail.px = 13.5f;
+    detail.weight = 600;
+    detail.maxWidth = r.getWidth() - 100.0f;
+    text (g, subtitle, r.getX() + 66.0f, r.getY() + 43.0f, colour (col().onAcc), detail);
 }
 
 void Skin::paintPlate (juce::Graphics& g, juce::Rectangle<float> r) const

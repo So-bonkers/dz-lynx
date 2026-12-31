@@ -1509,6 +1509,9 @@ private:
     void skinBarTick();
     void setUpSkinParts();
     bool skinBarShown = false;
+    bool skinExtrasShown = false; // View > Extra controls
+    std::unique_ptr<juce::Component> skinExtrasPlate, skinGenerate;
+    void layoutSkinExtras();
     skin::TopBarLayout skinLayout;
     IconButton skinToStartButton { "skinToStart", Icon::toStart }, skinSettingsButton { "skinSettings", Icon::settings };
     juce::String skinLoopShown;

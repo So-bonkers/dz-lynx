@@ -16125,3 +16125,8 @@ countries: de at ch li lu
 "Not in time with the lead" = "Nicht im Takt mit der Hauptstimme"
 "key" = "Tonart"
 "time" = "Takt"
+"Generate music" = "Musik erzeugen"
+"Generate music is not available yet" = "Musik erzeugen ist noch nicht verfügbar"
+"{0} s at {1} BPM in {2}" = "{0} s bei {1} BPM in {2}"
+"{0} s at {1} BPM" = "{0} s bei {1} BPM"
+"Extra controls" = "Zusätzliche Bedienelemente"

@@ -1,5 +1,6 @@
 // Ajrakh: block-printed cloth from Kutch. Indigo and madder grounds, white resist lines and dots, eight-fold stars.
 // A port of mockups-v2/src/skin-3-ajrakh.js: each function here is one of its methods.
+#include "ui/I18n.h"
 #include "ui/skin/Skin.h"
 
 #include <cmath>
@@ -91,22 +92,57 @@ public:
             t.strokePath (s, juce::PathStrokeType (1.0f));
             t.setColour (colour (col().acc));
             t.fillPath (star (14.0f, 9.0f, 3.0f));
-            juce::Path sides;
-            // (open paths, as in the mock-up: filled as halves of a diamond, no stroke along the tile's edge)
+            // half diamonds at the tile's two sides: filled closed (JUCE does not close an open path when it fills), stroked
+            // open, so no line runs down the tile's edge
+            juce::Path fill, outline;
             for (const auto x : { 0.0f, 28.0f })
             {
-                sides.startNewSubPath (x, 3.4f);
-                sides.lineTo (x == 0.0f ? 3.4f : 24.6f, 9.0f);
-                sides.lineTo (x, 14.6f);
+                const auto tip = x == 0.0f ? 3.4f : 24.6f;
+                fill.addTriangle (x, 3.4f, tip, 9.0f, x, 14.6f);
+                outline.startNewSubPath (x, 3.4f);
+                outline.lineTo (tip, 9.0f);
+                outline.lineTo (x, 14.6f);
             }
             t.setColour (ground);
-            t.fillPath (sides);
+            t.fillPath (fill);
             t.setColour (cream);
-            t.strokePath (sides, juce::PathStrokeType (0.9f));
+            t.strokePath (outline, juce::PathStrokeType (0.9f));
             for (const auto x : { 5.6f, 22.4f })
                 for (const auto y : { 4.2f, 13.8f })
                     dot (t, { x, y }, 0.9f);
         });
+    }
+
+    void paintGenerateButton (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& subtitle) const override
+    {
+        const auto x = r.getX(), y = r.getY(), w = r.getWidth();
+        g.setColour (colour (col().acc));
+        g.fillRect (r);
+        g.setColour (colour (col().head));
+        g.drawRect (juce::Rectangle<float> (x + 2.0f, y + 2.0f, w - 4.0f, 50.0f), 1.0f);
+        g.fillPath (star (x + 34.0f, y + 27.0f, 21.0f));
+        const auto inner = star (x + 34.0f, y + 27.0f, 15.0f);
+        g.setColour (colour (col().bg));
+        g.fillPath (inner);
+        g.setColour (colour (col().text));
+        g.strokePath (inner, juce::PathStrokeType (1.0f));
+        paintLogo (g, { x + 27.0f, y + 20.0f }, 13.0f, colour (col().text), colour (col().now));
+
+        TextStyle name;
+        name.px = 21.0f;
+        name.weight = 700;
+        name.face = Face::title;
+        text (g, tr ("Generate music"), x + 66.0f, y + 24.0f, juce::Colour (0xff1a1206), name);
+        TextStyle detail;
+        detail.px = 13.5f;
+        detail.weight = 600;
+        detail.maxWidth = w - 100.0f;
+        text (g, subtitle, x + 66.0f, y + 43.0f, juce::Colour (0xff3b2307), detail);
+
+        juce::Path caret;
+        caret.addTriangle (x + w - 28.0f, y + 24.0f, x + w - 16.0f, y + 24.0f, x + w - 22.0f, y + 31.0f);
+        g.setColour (juce::Colour (0xff1a1206));
+        g.fillPath (caret);
     }
 
     void paintPlate (juce::Graphics& g, juce::Rectangle<float> r) const override
@@ -142,7 +178,7 @@ public:
         name.face = Face::title;
         text (g, "DhunZilla", l.wordmark.x, l.wordmark.y, colour (col().text), name);
 
-        for (const auto& plate : { l.modePlate, l.masterPlate, l.pitchPlate, l.meterPlate, l.extrasPlate })
+        for (const auto& plate : { l.modePlate, l.masterPlate, l.pitchPlate, l.meterPlate })
             if (! plate.isEmpty())
                 paintPlate (g, plate.toFloat());
         for (const auto& window : { l.positionWindow, l.tempoWindow })

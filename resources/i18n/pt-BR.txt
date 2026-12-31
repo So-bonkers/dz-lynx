@@ -16292,3 +16292,8 @@ countries: br
 "Not in time with the lead" = "Fora do tempo da voz principal"
 "key" = "tom"
 "time" = "compasso"
+"Generate music" = "Gerar música"
+"Generate music is not available yet" = "Gerar música ainda não está disponível"
+"{0} s at {1} BPM in {2}" = "{0} s a {1} BPM em {2}"
+"{0} s at {1} BPM" = "{0} s a {1} BPM"
+"Extra controls" = "Controles extras"

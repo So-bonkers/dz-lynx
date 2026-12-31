@@ -43,7 +43,7 @@ struct TopBarLayout
     float logoSize = 18.0f;
     int menuX = 0, menuItemGap = 19;
     juce::Rectangle<int> hint, title, readouts;
-    juce::Rectangle<int> newFile, openFile, undo, redo, save, exportAudio, search, settings;
+    juce::Rectangle<int> undo, redo, save, exportAudio, search, settings;
     juce::Rectangle<int> toStart, stop, play, record, loop; // the round transport buttons
     juce::Rectangle<int> modePlate, patternMode, songMode;
     juce::Rectangle<int> positionWindow, position;
@@ -52,6 +52,8 @@ struct TopBarLayout
     // two blocks of 3 x 2 switches: metronome, count-in, typing / wait, loop record, step edit; then the windows
     std::array<juce::Rectangle<int>, 6> recordToggles, windowToggles;
     // LYNX's controls the mock-up has no place for (they sit where its Generate music button is)
+    juce::Rectangle<int> generate; // "Generate music" (greyed until there is a generator)
+    // the extra controls' strip under the bar (View > Extra controls), until they move into the panel headers
     juce::Rectangle<int> extrasPlate, snap, grid, pattern, newPattern, patternMenu;
     std::array<juce::Rectangle<int>, 6> extraToggles; // punch, blend, record options / tap tempo, audio editor, MIDI light
 };
@@ -87,6 +89,7 @@ public:
     virtual TopBarLayout topBarLayout (int width) const;
     // everything of the top bar that no component draws: the strips, the plates and windows, the wordmark
     virtual void paintTopBar (juce::Graphics& g, const TopBarLayout& layout, int width) const;
+    virtual void paintGenerateButton (juce::Graphics& g, juce::Rectangle<float> r, const juce::String& subtitle) const;
     virtual void paintPlate (juce::Graphics& g, juce::Rectangle<float> r) const;   // a framed block of controls
     virtual void paintWindow (juce::Graphics& g, juce::Rectangle<float> r) const;  // a read-out window
     // a round transport button filling `r` (its rim included); `big`: the play button

@@ -16119,3 +16119,8 @@ countries: cn sg
 "Not in time with the lead" = "与主唱不齐的部分"
 "key" = "调"
 "time" = "拍号"
+"Generate music" = "生成音乐"
+"Generate music is not available yet" = "生成音乐功能尚不可用"
+"{0} s at {1} BPM in {2}" = "{0} 秒，{1} BPM，{2}"
+"{0} s at {1} BPM" = "{0} 秒，{1} BPM"
+"Extra controls" = "附加控件"

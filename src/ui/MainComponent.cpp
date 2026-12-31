@@ -3142,7 +3142,7 @@ juce::PopupMenu MainComponent::makeToolbarMenu()
     juce::PopupMenu menu;
     // FL's toolbar menu (Edit, Separators, Hide, Presets), then LYNX's direct switches per panel
     menu.addSectionHeader (tr ("Toolbar"));
-    menu.addItem (tr ("Edit toolbar (drag panels to move, add or remove them)"), toolbarLook == toolbarlayout::Look::fl, toolbarEditor != nullptr,
+    menu.addItem (tr ("Edit toolbar (drag panels to move, add or remove them)"), toolbarLook == toolbarlayout::Look::fl && ! skinBarShown, toolbarEditor != nullptr,
                   [this] { setToolbarEditing (toolbarEditor == nullptr); });
     menu.addItem (tr ("Separators"), true, toolbarLayout.separators, [this] {
         auto layout = toolbarLayout;
@@ -3228,6 +3228,8 @@ juce::PopupMenu MainComponent::makeToolbarMenu()
 void MainComponent::setToolbarEditing (bool editing)
 {
     if (editing == (toolbarEditor != nullptr))
+        return;
+    if (editing && skinBarShown) // (a drawn theme's bar is not made of those panels)
         return;
     if (editing && toolbarLook != toolbarlayout::Look::fl) // (round 190iv: the panels are FL's toolbar's; the other looks set theirs)
         return;
@@ -3331,7 +3333,7 @@ void MainComponent::undoRedo (bool redo)
 ui::Hint MainComponent::hintAt (juce::Point<int> p)
 {
     ui::Hint h;
-    if (p.y < toolbarHeight)
+    if (p.y < toolbarHeight && ! skinBarShown) // (a drawn theme's bar has no panels to edit)
     {
         h.text = trKeys ("Toolbar: [RMB] toolbar menu (edit the panels: move, add, remove; presets; hide with {0})", { ui::keytext::action ("view.toolbar") });
         h.hasMenu = true;
@@ -16134,6 +16136,11 @@ juce::PopupMenu MainComponent::buildBarMenu (int barIndex, const juce::String&)
     }
     else if (index == 2)
     {
+        if (skinBarShown)
+            menu.addItem (tr ("Extra controls"), true, skinExtrasShown, [this] {
+                skinExtrasShown = ! skinExtrasShown;
+                resized();
+            });
         // rollup 0.1.30 step 7 (owner, QA-8): in the Clip-launch and Simple layouts the View menu keeps the views and the
         // switches people use often, and the rarely used window and tool items go to one "Windows and tools" submenu, so
         // that the menu fits a 1080p screen at 150 % (it had 41 rows: taller than the screen, JUCE split it). The Pattern

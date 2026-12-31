@@ -16118,3 +16118,8 @@ countries: pl
 "Not in time with the lead" = "Nierówno z głównym wokalem"
 "key" = "tonacja"
 "time" = "metrum"
+"Generate music" = "Generuj muzykę"
+"Generate music is not available yet" = "Generowanie muzyki nie jest jeszcze dostępne"
+"{0} s at {1} BPM in {2}" = "{0} s w {1} BPM, {2}"
+"{0} s at {1} BPM" = "{0} s w {1} BPM"
+"Extra controls" = "Dodatkowe kontrolki"

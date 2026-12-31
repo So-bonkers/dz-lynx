@@ -16126,3 +16126,8 @@ countries: id
 "Not in time with the lead" = "Tidak tepat dengan vokal utama"
 "key" = "kunci"
 "time" = "birama"
+"Generate music" = "Buat musik"
+"Generate music is not available yet" = "Buat musik belum tersedia"
+"{0} s at {1} BPM in {2}" = "{0} d pada {1} BPM dalam {2}"
+"{0} s at {1} BPM" = "{0} d pada {1} BPM"
+"Extra controls" = "Kontrol tambahan"
