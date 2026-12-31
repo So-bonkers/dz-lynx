@@ -6927,6 +6927,7 @@ void BrowserComponent::applySkin()
         searchBox.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
         searchBox.setColour (juce::TextEditor::textColourId, juce::Colour (s->col().text));
         searchBox.applyFontToAllText (s->font (13.0f, 600));
+        stopButton.setIconColour (juce::Colour (s->col().text)); // the preview box's Play, as bright as the mock-up's
         searchBox.setTextToShowWhenEmpty (searchBox.getTextToShowWhenEmpty(), juce::Colour (s->col().text2));
     }
     else
@@ -6936,6 +6937,7 @@ void BrowserComponent::applySkin()
             searchBox.removeColour (id);
         searchBox.applyFontToAllText (stockSearchFont);
         searchBox.setIndents (4, 4);
+        stopButton.setIconColour (juce::Colours::transparentBlack); // (the button's own default again)
         strip->resized();
         refreshKeyTexts(); // (the placeholder's own colour again)
     }

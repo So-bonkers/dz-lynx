@@ -113,7 +113,7 @@
 
             auto name = n.label.isNotEmpty() ? n.label : n.folder || ! isAudio (n.file) ? n.file.getFileName() : n.file.getFileNameWithoutExtension();
             const auto open = n.folder && n.expanded;
-            const auto weight = open || n.current || lit ? 700 : 500;
+            const auto weight = open || n.current || lit ? 700 : 600; // (the mock-up's 520 / 650)
             auto nameX = x + 35.0f;
             auto nameColour = open ? colour (lit ? c.onAcc : c.link) : ink;
 
@@ -136,7 +136,15 @@
             {
                 const juce::Rectangle<float> iconArea (x + 13.0f, y + 3.0f, 16.0f, 16.0f);
                 const auto icon = n.icon != Icon::none ? n.icon : iconFor (n.file, n.folder);
-                if (n.kind == Kind::collection)
+                // the mock-up's own drawings of the first rows, where LYNX has a folder or another shape
+                const auto* named = n.kind == Kind::recent                                                ? "project_open_recent.svg"
+                                    : n.kind == Kind::plugins && n.depth == 0                              ? "plugins.svg"
+                                    : n.folder && n.depth == 0 && n.label == tr ("Plugin presets")         ? "preset_file.svg"
+                                                                                                           : nullptr;
+                if (named != nullptr && ! lit && s.namedIcon (g, named, iconArea, skin::Surface::panel))
+                {
+                }
+                else if (n.kind == Kind::collection)
                 {
                     g.setColour (n.colour);
                     g.fillRect (iconArea.reduced (3.0f));
