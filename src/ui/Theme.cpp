@@ -1604,9 +1604,6 @@ LookAndFeel::LookAndFeel()
 // LYNX brings (Linux), else with the default sans-serif: plain, but there.
 juce::Typeface::Ptr LookAndFeel::getTypefaceForFont (const juce::Font& font)
 {
-    // (fonts asked for by the default family: a drawn theme's text face)
-    if (const auto* s = skin::active(); s != nullptr && font.getTypefaceName() == juce::Font::getDefaultSansSerifFontName())
-        return s->typeface (skin::Face::ui, font.isBold() ? 700 : 500);
     if (auto face = juce::LookAndFeel_V4::getTypefaceForFont (font); face != nullptr || typefaceFallbackOff)
         return face;
     const auto bold = font.isBold();
